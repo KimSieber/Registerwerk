@@ -16,6 +16,7 @@ use registerwerk_core::{
     OnlineOrdner, OrdnerPruefung, Regeln, Register, RegisterStand, SeitenText, Stufe, SuchErgebnis, SucheAngaben, SucheAufbau,
     TextebeneErgebnis, UmstellErgebnis, VerschluesselungStand, VorschauErgebnis,
 };
+use registerwerk_core::orte::{self, Betrieb};
 use registerwerk_core::verschluesselung::{self as vs, Schluessel};
 use serde::{Deserialize, Serialize};
 use tauri::http::{Request, Response, StatusCode};
@@ -151,23 +152,26 @@ struct AppInfo {
     tesseract_version: String,
 }
 
-/// Sucht die Konfiguration in dieser Reihenfolge:
-/// 1. Umgebungsvariable `REGISTERWERK_CONFIG`
-/// 2. `config.local.toml` im Arbeitsverzeichnis oder darüber (Entwicklung)
-/// 3. `config.local.toml` neben dem Programm oder darüber
-/// 4. `config.local.toml` im Konfigurationsordner der Anwendung
+/// Läuft das Programm über `tauri dev` (Entwicklung) oder als gebautes
+/// Programm? Nur in der Entwicklung sucht es im Projektordner und liest
+/// Umgebungsvariablen (v0.1.6, `registerwerk_core::orte`). `tauri build`
+/// schaltet das Feature `custom-protocol` ein, dann ist `is_dev()` falsch.
+fn betrieb() -> Betrieb {
+    let programm = std::env::current_exe().ok();
+    let arbeitsordner = std::env::current_dir().ok();
+    Betrieb::bestimmen(tauri::is_dev(), programm.as_deref(), arbeitsordner.as_deref())
+}
+
+/// Umgebungsvariable als Pfad. Gelesen wird sie nur in der Entwicklung.
+fn umgebung(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).map(PathBuf::from)
+}
+
+/// Konfiguration dieses Geräts (`orte::konfiguration`). Im gebauten
+/// Programm nur im Konfigurationsordner der Anwendung.
 fn konfig_pfad(app: &AppHandle) -> Option<PathBuf> {
-    if let Some(pfad) = std::env::var_os("REGISTERWERK_CONFIG").map(PathBuf::from) {
-        return Some(pfad);
-    }
-    let start_orte = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    for ort in start_orte.into_iter().flatten() {
-        if let Some(pfad) = Konfiguration::suchen_ab(&ort) {
-            return Some(pfad);
-        }
-    }
-    let pfad = app.path().app_config_dir().ok()?.join(registerwerk_core::konfiguration::DATEINAME);
-    pfad.is_file().then_some(pfad)
+    let ordner = app.path().app_config_dir().ok();
+    orte::konfiguration(&betrieb(), &umgebung, ordner.as_deref())
 }
 
 /// Name dieses Geräts, wie ihn das System nennt.
@@ -253,43 +257,28 @@ fn konfig_aendern<T>(
     Ok(ergebnis)
 }
 
-/// Sucht den Ordner mit der PDFium-Bibliothek in dieser Reihenfolge:
-/// 1. Umgebungsvariable `REGISTERWERK_PDFIUM`
-/// 2. `pdfium` in den Ressourcen des Programmpakets
-/// 3. `bibliotheken/pdfium/lib` im Arbeitsverzeichnis oder darüber (Entwicklung)
-/// 4. dasselbe neben dem Programm oder darüber
+/// Ordner mit der PDFium-Bibliothek (`orte::pdfium`). Im gebauten Programm
+/// nur `pdfium` in den Ressourcen des Pakets.
 fn pdfium_ordner(app: &AppHandle) -> Option<PathBuf> {
-    if let Some(ordner) = std::env::var_os("REGISTERWERK_PDFIUM").map(PathBuf::from) {
-        return Some(ordner);
-    }
-    if let Ok(ressourcen) = app.path().resource_dir() {
-        let ordner = ressourcen.join("pdfium");
-        if registerwerk_core::pdf::bibliothek_in(&ordner).is_file() {
-            return Some(ordner);
-        }
-    }
-    let start_orte = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    start_orte.into_iter().flatten().find_map(|ort| registerwerk_core::pdf::suchen_ab(&ort))
+    let ressourcen = app.path().resource_dir().ok();
+    orte::pdfium(&betrieb(), &umgebung, ressourcen.as_deref())
 }
 
-/// Sucht den Ordner mit den Sprachdaten (Satz `registerwerk_core::ocr::MODELLE`) in dieser Reihenfolge:
-/// 1. Umgebungsvariable `REGISTERWERK_TESSDATA`, darin der Unterordner des Satzes
-/// 2. `tessdata/<Satz>` in den Ressourcen des Programmpakets
-/// 3. `bibliotheken/tesseract/tessdata/<Satz>` im Arbeitsverzeichnis oder darüber (Entwicklung)
-/// 4. dasselbe neben dem Programm oder darüber
+/// Wie `pdfium_ordner`, fehlt die Bibliothek, mit Hinweis für die Oberfläche.
+fn pdfium_noetig(app: &AppHandle) -> Result<PathBuf, String> {
+    pdfium_ordner(app).ok_or_else(|| orte::pdfium_fehlt(&betrieb()))
+}
+
+/// Ordner mit den Sprachdaten (`orte::tessdata`). Im gebauten Programm nur
+/// `tessdata/<Satz>` in den Ressourcen des Pakets.
 fn tessdata_ordner(app: &AppHandle) -> Option<PathBuf> {
-    use registerwerk_core::ocr;
-    if let Some(basis) = std::env::var_os("REGISTERWERK_TESSDATA").map(PathBuf::from) {
-        return Some(basis.join(ocr::MODELLE));
-    }
-    if let Ok(ressourcen) = app.path().resource_dir() {
-        let ordner = ressourcen.join("tessdata").join(ocr::MODELLE);
-        if ocr::tessdata_vollstaendig(&ordner) {
-            return Some(ordner);
-        }
-    }
-    let start_orte = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    start_orte.into_iter().flatten().find_map(|ort| ocr::tessdata_suchen_ab(&ort, ocr::MODELLE))
+    let ressourcen = app.path().resource_dir().ok();
+    orte::tessdata(&betrieb(), &umgebung, ressourcen.as_deref())
+}
+
+/// Wie `tessdata_ordner`, fehlen die Sprachdaten, mit Hinweis für die Oberfläche.
+fn tessdata_noetig(app: &AppHandle) -> Result<PathBuf, String> {
+    tessdata_ordner(app).ok_or_else(|| orte::tessdata_fehlt(&betrieb()))
 }
 
 fn register_ordner(app: &AppHandle, konfig: &Konfiguration) -> Result<PathBuf, String> {
@@ -506,10 +495,8 @@ async fn verarbeiten(
 ) -> Result<AblaufErgebnis, String> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
-    let pdfium = pdfium_ordner(&app)
-        .ok_or_else(|| "PDFium nicht gefunden. Bitte im Projektordner ausführen: bash tools/pdfium_holen.sh".to_string())?;
-    let tessdata = tessdata_ordner(&app)
-        .ok_or_else(|| "Sprachdaten nicht gefunden. Bitte im Projektordner ausführen: bash tools/tesseract_holen.sh".to_string())?;
+    let pdfium = pdfium_noetig(&app)?;
+    let tessdata = tessdata_noetig(&app)?;
     zustand.belegen().await?;
     zustand.abbrechen.store(false, Ordering::SeqCst);
     zustand.weiter.store(false, Ordering::SeqCst);
@@ -774,8 +761,7 @@ async fn inhalte_lesen(
 ) -> Result<InhaltErgebnis, String> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
-    let pdfium = pdfium_ordner(&app)
-        .ok_or_else(|| "PDFium nicht gefunden. Bitte im Projektordner ausführen: bash tools/pdfium_holen.sh".to_string())?;
+    let pdfium = pdfium_noetig(&app)?;
     zustand.belegen().await?;
     zustand.abbrechen.store(false, Ordering::SeqCst);
     let app2 = app.clone();
@@ -823,8 +809,7 @@ async fn vorschauen_erzeugen(
 ) -> Result<VorschauErgebnis, String> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
-    let pdfium = pdfium_ordner(&app)
-        .ok_or_else(|| "PDFium nicht gefunden. Bitte im Projektordner ausführen: bash tools/pdfium_holen.sh".to_string())?;
+    let pdfium = pdfium_noetig(&app)?;
     zustand.belegen().await?;
     zustand.abbrechen.store(false, Ordering::SeqCst);
     let app2 = app.clone();
@@ -866,11 +851,8 @@ async fn ocr_ausfuehren(
 ) -> Result<OcrErgebnis, String> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
-    let pdfium = pdfium_ordner(&app)
-        .ok_or_else(|| "PDFium nicht gefunden. Bitte im Projektordner ausführen: bash tools/pdfium_holen.sh".to_string())?;
-    let tessdata = tessdata_ordner(&app).ok_or_else(|| {
-        "Sprachdaten für die OCR nicht gefunden. Bitte im Projektordner ausführen: bash tools/tesseract_holen.sh".to_string()
-    })?;
+    let pdfium = pdfium_noetig(&app)?;
+    let tessdata = tessdata_noetig(&app)?;
     zustand.belegen().await?;
     zustand.abbrechen.store(false, Ordering::SeqCst);
     let app2 = app.clone();
@@ -902,20 +884,11 @@ async fn ocr_ausfuehren(
     ergebnis?
 }
 
-/// Ordner für die Kopien des Probelaufs: `target/textebene_probelauf` im
-/// Projektordner (Entwicklung), sonst im Datenordner der Anwendung. Der
-/// Projektordner ist der erste Ordner ab Arbeitsverzeichnis oder Programm
-/// aufwärts, der `Cargo.lock` und `bibliotheken` enthält.
+/// Ordner für die Kopien des Probelaufs (`orte::probelauf`). Im gebauten
+/// Programm im Datenordner der Anwendung.
 fn probelauf_ordner(app: &AppHandle) -> Result<PathBuf, String> {
-    let start_orte = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    let projekt = start_orte
-        .into_iter()
-        .flatten()
-        .find_map(|ort| ort.ancestors().find(|o| o.join("Cargo.lock").is_file() && o.join("bibliotheken").is_dir()).map(PathBuf::from));
-    match projekt {
-        Some(p) => Ok(p.join("target").join("textebene_probelauf")),
-        None => app.path().app_data_dir().map(|d| d.join("textebene_probelauf")).map_err(|e| e.to_string()),
-    }
+    let daten = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(orte::probelauf(&betrieb(), &daten))
 }
 
 /// Schreibt den erkannten Text als unsichtbare Textebene in die Scans. Mit
@@ -933,8 +906,7 @@ async fn textebene_schreiben(
 ) -> Result<TextebeneErgebnis, String> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
-    let pdfium = pdfium_ordner(&app)
-        .ok_or_else(|| "PDFium nicht gefunden. Bitte im Projektordner ausführen: bash tools/pdfium_holen.sh".to_string())?;
+    let pdfium = pdfium_noetig(&app)?;
     let ziel = if probelauf { Some(probelauf_ordner(&app)?) } else { None };
     zustand.belegen().await?;
     zustand.abbrechen.store(false, Ordering::SeqCst);

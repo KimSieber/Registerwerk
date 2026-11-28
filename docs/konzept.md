@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 28.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.5). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.6). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -31,6 +31,7 @@ Registerwerk führt ein durchsuchbares Register über ein privates Dokumentenarc
 4. **Unabhängig von Betriebssystem und Cloud-Anbieter.** Der Zugriff läuft über das normale Dateisystem. Kein Swift, keine Apple-Dienste, keine Schnittstelle eines Cloud-Anbieters im laufenden Betrieb.
 5. **Nur ein Schreiber zur selben Zeit.** Jedes Gerät darf einlesen und ergänzen, aber nie zwei gleichzeitig. Seit v0.0.7 arbeiten mehrere Geräte nacheinander auf demselben Register.
 6. **Kein dauerhaftes Backup-Volumen.** Das Programm legt keine Sicherungskopien an, die später von Hand gesucht und entfernt werden müssten.
+7. **Das gebaute Programm kommt ohne Projektordner aus.** Registerwerk wird als App oder DMG über GitHub verteilt. Ein installiertes Programm läuft nur mit dem, was in seinem Paket steckt, und mit seinen eigenen Ordnern im Benutzerprofil. Es sucht nie im Projektordner und liest keine Umgebungsvariablen, auch nicht, wenn ein Projektordner auf dem Gerät liegt. Den Projektordner kennt nur die Entwicklung (`tauri dev`). Niemand soll das Repo brauchen, um Registerwerk zu betreiben (Kim, v0.1.6).
 
 ## 3. Umfang
 
@@ -425,7 +426,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | Anwendung | Tauri 2 mit Rust, lauffähig auf macOS, Windows und Linux | entschieden, im Einsatz seit v0.0.1 |
 | Oberfläche | React mit TypeScript und Vite, Listen mit `react-virtuoso` | entschieden, im Einsatz seit v0.0.1 |
 | Aufbau | Kern als eigene Rust-Bibliothek ohne Oberfläche, die Tauri-Anwendung ist nur eine Hülle darüber | entschieden. Hält den lesenden Teil für eine Web-Oberfläche wiederverwendbar |
-| Datenbank | SQLCipher über `rusqlite` (`bundled-sqlcipher`), unter macOS mit CommonCrypto, sonst mit beim Bau übersetztem OpenSSL | entschieden, im Einsatz seit v0.1.0 |
+| Datenbank | SQLCipher über `rusqlite` (`bundled-sqlcipher`), unter macOS mit CommonCrypto, sonst mit beim Bau übersetztem OpenSSL. Seit v0.1.6 rusqlite 0.43 mit SQLCipher 4.20.0 auf SQLite 3.54.1 (vorher 0.32 mit SQLCipher 4.5.7 auf SQLite 3.45.3), Format von SQLCipher 4 unverändert | entschieden, im Einsatz seit v0.1.0 |
 | Suchindex | SQLite FTS5 mit Trigrammen im Register, Wortliste als Automat (`fst`) | entschieden, im Einsatz seit v0.0.6 |
 | Office, OpenDocument | `zip` und `quick-xml`, eigene Auslese. Seit v0.1.5 zip 9 und quick-xml 0.42 (Referenzen wie `&amp;` kommen dort als eigenes Ereignis) | entschieden, im Einsatz seit v0.0.6 |
 | Pages, Keynote | eigener Leser für die Textspeicher der IWA-Archive, entpackt mit `snap` | entschieden, im Einsatz seit v0.0.6 |
@@ -434,7 +435,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | RTF, HTML, Visitenkarten | eigene Leser (`textformate.rs`) | entschieden, seit v0.0.9 |
 | Journal von SQLite | klassisch (`DELETE`), lesende Zugriffe mit `SQLITE_OPEN_READ_ONLY` | entschieden, seit v0.0.9 |
 | Vorschau für Text | `ab_glyph` mit DejaVu Sans Mono, Schrift im Repo | entschieden, im Einsatz seit v0.0.7 |
-| Regeln und Konfiguration | TOML: `regeln.toml` beim Register, `config.local.toml` je Gerät | entschieden, im Einsatz seit v0.0.7 |
+| Regeln und Konfiguration | TOML: `regeln.toml` beim Register, `config.local.toml` je Gerät. Im gebauten Programm liegt `config.local.toml` nur im Konfigurationsordner der Anwendung (v0.1.6) | entschieden, im Einsatz seit v0.0.7 |
 | PDF | PDFium für Textauslese und Rendering, über `pdfium-render`. Die Bibliothek wird zur Laufzeit geladen und kommt aus den fertigen Builds von bblanchon/pdfium-binaries, Build und SHA-256-Prüfsumme fest im Skript (seit v0.1.4 Build 8179) | entschieden, Textauslese seit v0.0.2 |
 | OCR | Tesseract 5.5.5 (seit v0.1.5, vorher 5.5.2), Sprachen Deutsch und Englisch, Sprachdaten `tessdata` auf festem Stand. Statisch aus dem Quelltext gebaut (mit Leptonica, über CMake), eigene schmale Anbindung an die C-Schnittstelle. Quelltext und Sprachdaten mit SHA-256-Prüfsumme geladen. Keine Installation auf dem Gerät | entschieden, im Einsatz seit v0.0.4 |
 | Vorschau | AVIF Q25, kurze Kante 1024 px. Kodiert mit libavif und libaom über `libavif-sys`, beim Bau aus dem Quelltext übersetzt (braucht CMake, unter x86 auch NASM) | entschieden, im Einsatz seit v0.0.3, Größenregel seit v0.0.6 |
@@ -444,6 +445,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | Platzhalter der Dropbox | erweitertes Attribut `com.dropbox.placeholder` (`getxattr` in `registerwerk-macos`) | entschieden, seit v0.0.9 |
 | Build-Ordner | `target/cargo` über `.cargo/config.toml`, damit `cargo clean` den von der Dropbox ausgenommenen Ordner `target` stehen lässt | entschieden, seit v0.0.8 |
 | Schlüssel des Registers | lokaler Schlüsselbund, unter macOS über `security-framework` ohne iCloud. Windows und Linux offen | entschieden, im Einsatz seit v0.1.0 |
+| Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium und Sprachdaten nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
 
@@ -571,6 +573,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.3 | Punkte aus v0.1.1 in der Anwendung geprüft, an einem eigenen Test-Register. Fehler: neues Register ließ sich nicht prüfen (`Register::anlegen`), Ergebnis des letzten Laufs nach „Erneut prüfen“, Haken der Ordner und Hinweis bei „Diesmal behalten“ | Korrekturen in Stufe 4 |
 | v0.1.4 | Code-Review mit Kims Verfahren, Plan für die Findings. Register abgesichert: Sperre bei unverschlüsselten Dateien trotz Schlüssel, kein angehängtes SQL aus der Datei, Pfadprüfung zentral, Ablage der Schlüssel. PDFium 8179 mit Prüfsumme, HEIC-Vorschaubild in den Treffern, kleine Punkte des Reviews | Sicherheit, Qualität |
 | v0.1.5 | Lieferkette und Leser: Tesseract 5.5.5 ohne Neuerkennen des Bestands, Prüfsummen und fester Stand der Sprachdaten, `bibliotheken/` von der Dropbox ausgenommen, zip 9, quick-xml 0.42, toml 1, Grenzen für die Leser mit Hinweis „Text gekürzt“. Filter „Sonstige“ mit eigenem Scrollen und Suchfeld. Klasse „ignoriert“ entfallen, versteckte Dateien übergangen | Sicherheit, Korrekturen in Stufe 3 |
+| v0.1.6 | rusqlite 0.43 mit SQLCipher 4.20.0 und SQLite 3.54.1, am produktiven Register mit Sicherung geprüft. Gebautes Programm ohne Projektordner: Orte zur Laufzeit zentral in `orte.rs`, PDFium und Sprachdaten als Ressourcen im Paket | Sicherheit, Grundsatz 7 |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -580,7 +583,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 |---|---|
 | Inventur der Verzeichnisse außerhalb des aktuellen Archivs. Bestimmt die Endgröße, nicht den Bau | vor Stufe 6 |
 | Bau von Tesseract und Leptonica unter Windows | vor dem ersten Windows-Paket |
-| Sprachdaten ins Programmpaket legen (Ressource `tessdata/standard` mit Lizenztexten) | mit dem ersten Paket |
+| Programmpaket signieren und als App oder DMG auf GitHub bereitstellen. PDFium und Sprachdaten liegen seit v0.1.6 im Paket | mit dem ersten Paket |
 | Anzeige von AVIF unter Windows und Linux. macOS ist geprüft | Stufe 2 |
 | Bau von libaom unter Windows | vor dem ersten Windows-Paket |
 | `onlineonly` als Beigabe ins Programmpaket legen, mit Lizenztext | mit dem ersten Paket |
@@ -590,7 +593,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
 | `regeln.toml` und `textebene.log` verschlüsseln? | bei Bedarf |
-| Findings des Code-Reviews aus v0.1.4: SQLCipher (v0.1.6), Struktur und Tests der Hülle und Oberfläche (v0.1.7). Plan in der Entwicklungsdokumentation v0.1.4 | v0.1.6 bis v0.1.7 |
+| Findings des Code-Reviews aus v0.1.4: Struktur und Tests der Hülle und Oberfläche. Plan in der Entwicklungsdokumentation v0.1.4 | v0.1.7 |
 | Echte Vorschau für HTML (Bild der ersten Bildschirmseite über WebKit, ohne Netz) und Suche nur im Dateinamen, wahlweise genau | Ende von v0.1.x |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
@@ -699,6 +702,9 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Dateitypen in der Stufe Voll | alles, was nicht gelesen wird, mit Namen ins Register (v0.1.5) | Kim will auch Programme über den Namen finden. Ersetzt die Klasse „ignoriert“ |
 | Versteckte Dateien | übergangen, beim Entfernen mit eigenem Grund (v0.1.5) | Verwaltungsdateien von macOS und Programmen, ihr Name hilft nie |
 | Lange Gruppen im Filter der Suche | begrenzte Höhe mit eigenem Scrollen, nach Anzahl sortiert, ab 12 Typen ein Suchfeld (v0.1.5) | „Sonstige“ verdrängte die Treffer |
+| Update von SQLCipher | rusqlite 0.43, nicht 0.41 (v0.1.6) | 0.41 bringt mit SQLCipher nur SQLite 3.53 und schließt die Lücke mit der `-wal`-Datei nicht. Das Review nannte 0.41 |
+| Prüfung eines Updates der Datenbank | am produktiven Register mit Sicherung außerhalb der Dropbox, nicht an einer Kopie mit umgestellter Konfiguration (v0.1.6) | das Format bleibt, das Umstellen und Zurückstellen des Ordners ist fehleranfällig (Kim) |
+| Gebautes Programm | ohne Projektordner und ohne Umgebungsvariablen, nur Paket und Benutzerprofil (v0.1.6, Grundsatz 7) | Registerwerk wird als App oder DMG verteilt, niemand soll das Repo brauchen (Kim) |
 
 ## 17. Verworfene Alternativen
 

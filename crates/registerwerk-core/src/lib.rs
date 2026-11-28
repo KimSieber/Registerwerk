@@ -17,6 +17,7 @@ pub mod guete;
 pub mod inhalte;
 pub mod konfiguration;
 pub mod ole;
+pub mod orte;
 pub mod ocr;
 pub mod pdf;
 pub mod regeln;

@@ -195,6 +195,23 @@ cargo run --release -p pdf_pruefen -- --anfrage "Edeka Quittung"  # Suche in die
 cargo run --release -p pdf_pruefen -- --aufteilen <Register-Ordner>  # Probe: Scheiben aufteilen an einer Kopie in target/
 ```
 
+### Entwicklung und gebautes Programm
+
+Seit v0.1.6 gilt eine strikte Trennung (`crates/registerwerk-core/src/orte.rs`):
+
+| | `npm run tauri dev` | gebautes Programm (`npm run tauri build`) |
+|---|---|---|
+| Konfiguration | `REGISTERWERK_CONFIG`, dann `config.local.toml` im Projektordner, sonst Konfigurationsordner der Anwendung | nur Konfigurationsordner der Anwendung |
+| PDFium | `REGISTERWERK_PDFIUM`, Ressourcen, dann `bibliotheken/pdfium/lib` | nur `pdfium` in den Ressourcen des Pakets |
+| Sprachdaten | `REGISTERWERK_TESSDATA`, Ressourcen, dann `bibliotheken/tesseract/tessdata` | nur `tessdata` in den Ressourcen des Pakets |
+| Probelauf der Textebene | `target/textebene_probelauf` | Datenordner der Anwendung |
+
+Das gebaute Programm liest keine Umgebungsvariablen und sucht nie im
+Projektordner, auch nicht, wenn es darin liegt. Läuft es aus einem
+`.app`-Paket, gilt es immer als gebautes Programm. PDFium und Sprachdaten
+kommen beim Bauen samt Lizenzen aus `bibliotheken/` ins Paket
+(`bundle.resources` in `src-tauri/tauri.conf.json`).
+
 `npm test` und `npm run pruefen` sichern die volle Ausgabe in `target/pruefen/`.
 Die Abdeckung braucht einmal je Gerät `rustup component add llvm-tools-preview`
 und `cargo install cargo-llvm-cov`. Seit v0.1.2 gilt eine Grenze: Jede Datei braucht

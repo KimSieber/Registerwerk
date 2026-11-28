@@ -1794,8 +1794,10 @@ mod tests {
     }
 
     /// Eine ausgetauschte Datei mit angehängtem SQL in der gespeicherten
-    /// Definition einer Tabelle (Finding S2-5ef6f419, v0.1.4): Die Probe
-    /// bricht ab, das angehängte SQL läuft nicht.
+    /// Definition einer Tabelle (Finding S2-5ef6f419, v0.1.4): Das angehängte
+    /// SQL läuft nicht. Seit SQLite 3.54 (v0.1.6) lehnt schon das Öffnen die
+    /// Datei ab („malformed database schema“). Lässt sie sich öffnen, bricht
+    /// die Probe ab.
     #[test]
     fn probe_fuehrt_kein_angehaengtes_sql_aus() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1810,17 +1812,26 @@ mod tests {
             )
             .unwrap();
         }
-        let mut r = Register::oeffnen(tmp.path()).unwrap();
-        assert!(matches!(r.abgleich_pruefen(&d), Err(crate::Fehler::Konfiguration(m)) if m.contains("geraet")));
-        let boese: i64 = r
-            .db
-            .query_row(
-                "SELECT (SELECT count(*) FROM main.sqlite_schema WHERE name = 'boese')
-                      + (SELECT count(*) FROM temp.sqlite_schema WHERE name = 'boese')",
-                [],
-                |z| z.get(0),
-            )
-            .unwrap();
+        match Register::oeffnen(tmp.path()) {
+            // SQLite ab 3.54: Das Öffnen scheitert am Schema
+            Err(crate::Fehler::Datenbank(rusqlite::Error::SqliteFailure(f, Some(m)))) => {
+                assert_eq!(f.code, rusqlite::ErrorCode::DatabaseCorrupt);
+                assert!(m.contains("geraet"), "{m}");
+            }
+            // Ältere SQLite: Die Probe bricht ab
+            Ok(mut r) => {
+                assert!(matches!(r.abgleich_pruefen(&d), Err(crate::Fehler::Konfiguration(m)) if m.contains("geraet")));
+                let temp: i64 =
+                    r.db.query_row("SELECT count(*) FROM temp.sqlite_schema WHERE name = 'boese'", [], |z| z.get(0)).unwrap();
+                assert_eq!(temp, 0);
+            }
+            Err(e) => panic!("unerwarteter Fehler: {e:?}"),
+        }
+        // In der Datei ist die Tabelle in keinem Fall entstanden. Gelesen ohne
+        // Prüfung des Schemas, damit die beschädigte Definition nicht stört.
+        let db = Connection::open(tmp.path().join(DATEINAME)).unwrap();
+        db.pragma_update(None, "writable_schema", "ON").unwrap();
+        let boese: i64 = db.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'boese'", [], |z| z.get(0)).unwrap();
         assert_eq!(boese, 0);
         // Ohne Manipulation läuft die Probe wie bisher
         let tmp2 = tempfile::tempdir().unwrap();

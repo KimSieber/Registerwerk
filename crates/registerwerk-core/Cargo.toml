@@ -27,7 +27,7 @@ flate2 = "1"
 # SQLCipher statt SQLite (v0.1.0): verschlüsseltes Register. Unter macOS mit
 # der Kryptografie des Systems (CommonCrypto), ohne OpenSSL. Auf anderen
 # Systemen wird OpenSSL beim Bau mit übersetzt (siehe unten).
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher", "array"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "array"] }
 # Text aus Word, Excel, PowerPoint und OpenDocument (v0.0.6): ZIP mit XML.
 # zip 9 und quick-xml 0.42 seit v0.1.5 (Code-Review, Sicherheitslücken in 2 und 0.37)
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -60,7 +60,7 @@ toml = "1"
 unicode-normalization = "0.1"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [dev-dependencies]
 tempfile = "3"
