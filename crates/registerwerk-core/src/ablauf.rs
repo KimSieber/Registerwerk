@@ -663,6 +663,12 @@ pub struct AblaufErgebnis {
     pub textebene: crate::TextebeneErgebnis,
     pub auslagern: AuslagernErgebnis,
     pub abgebrochen: bool,
+    /// Der Lauf nahm den Durchlauf der Prüfung, statt den Dateibaum neu zu
+    /// lesen (v0.1.8).
+    pub mit_pruefung: bool,
+    /// Dateien, die seit der Prüfung verschwunden oder wieder da sind. Sie
+    /// blieben diesmal unberührt und stehen bei der nächsten Prüfung an (v0.1.8).
+    pub unberuehrt: u64,
 }
 
 /// Datum einer Datei als Sekunden, für Tests.

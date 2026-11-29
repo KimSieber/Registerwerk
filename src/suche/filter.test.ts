@@ -1,6 +1,6 @@
 // Tests der Suchanfrage aus dem Filter (Review M13-543620a0)
 import { describe, expect, it } from "vitest";
-import { anfrageAus, istLeer, LEERER_FILTER, MAX } from "./filter";
+import { anfrageAus, BEREICHE, istLeer, kriterienAnzahl, LEERER_FILTER, MAX } from "./filter";
 
 describe("Filter der Suche", () => {
   it("leer ist nur ohne Suchwort und ohne Filter, die Sortierung zählt nicht", () => {
@@ -12,6 +12,7 @@ describe("Filter der Suche", () => {
     expect(istLeer({ ...LEERER_FILTER, bis: "2021-05" })).toBe(false);
     expect(istLeer({ ...LEERER_FILTER, endungen: ["pdf"] })).toBe(false);
     expect(istLeer({ ...LEERER_FILTER, ordner: "Dropbox/Belege" })).toBe(false);
+    expect(istLeer({ ...LEERER_FILTER, bereich: "genau" })).toBe(true);
   });
 
   it("leere Felder werden null, Daten ohne Leerraum", () => {
@@ -23,6 +24,7 @@ describe("Filter der Suche", () => {
       ordner: null,
       nach_datum: false,
       max: MAX,
+      bereich: "alles",
     });
     expect(anfrageAus({ ...LEERER_FILTER, von: "  ", bis: " 2021-05 " }).von).toBeNull();
     expect(anfrageAus({ ...LEERER_FILTER, bis: " 2021-05 " }).bis).toBe("2021-05");
@@ -30,7 +32,15 @@ describe("Filter der Suche", () => {
 
   it("übernimmt alle Kriterien", () => {
     const a = anfrageAus(
-      { text: "  Steuer 2020 ", von: "2019", bis: "2020-12-31", endungen: ["pdf", "docx"], ordner: "Dropbox/Steuer", nachDatum: true },
+      {
+        text: "  Steuer 2020 ",
+        von: "2019",
+        bis: "2020-12-31",
+        endungen: ["pdf", "docx"],
+        ordner: "Dropbox/Steuer",
+        nachDatum: true,
+        bereich: "name",
+      },
       50,
     );
     expect(a).toEqual({
@@ -41,6 +51,15 @@ describe("Filter der Suche", () => {
       ordner: "Dropbox/Steuer",
       nach_datum: true,
       max: 50,
+      bereich: "name",
     });
+  });
+
+  it("zählt die gesetzten Kriterien, auch den Bereich (v0.1.8)", () => {
+    expect(kriterienAnzahl(LEERER_FILTER)).toBe(0);
+    expect(kriterienAnzahl({ ...LEERER_FILTER, text: "Rechnung", nachDatum: true })).toBe(0);
+    expect(kriterienAnzahl({ ...LEERER_FILTER, von: "2019", bis: " ", endungen: ["pdf", "txt"] })).toBe(2);
+    expect(kriterienAnzahl({ ...LEERER_FILTER, ordner: "A", bereich: "genau" })).toBe(2);
+    expect(BEREICHE.map((b) => b.wert)).toEqual(["alles", "name", "genau"]);
   });
 });

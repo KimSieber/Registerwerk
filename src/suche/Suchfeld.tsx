@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SucheAngaben } from "../api";
 import { alsZahl } from "../format";
 import OrdnerWahl from "./OrdnerWahl";
-import { istLeer, LEERER_FILTER, type SuchFilter } from "./filter";
+import { BEREICHE, istLeer, kriterienAnzahl, LEERER_FILTER, type SuchFilter } from "./filter";
 
 interface Props {
   filter: SuchFilter;
@@ -74,9 +74,7 @@ export default function Suchfeld({ filter, onChange, kompakt, angaben }: Props) 
       typAktiv(endungen) ? filter.endungen.filter((e) => !endungen.includes(e)) : [...filter.endungen, ...endungen],
     );
 
-  const anzahlKriterien =
-    [filter.von, filter.bis, filter.ordner].filter((s) => s.trim()).length +
-    (filter.endungen.length ? 1 : 0);
+  const anzahlKriterien = kriterienAnzahl(filter);
 
   const alles = () => {
     onChange({ ...LEERER_FILTER, nachDatum: filter.nachDatum });
@@ -117,6 +115,23 @@ export default function Suchfeld({ filter, onChange, kompakt, angaben }: Props) 
 
       <div className={`kriterien ${mehr ? "kriterien--offen" : ""}`}>
         <div className="kriterien__innen">
+          <div className="feld feld--bereich">
+            <span>Suchen in</span>
+            <div className="chips" role="radiogroup" aria-label="Suchen in">
+              {BEREICHE.map((b) => (
+                <button
+                  key={b.wert}
+                  role="radio"
+                  aria-checked={filter.bereich === b.wert}
+                  className={`chip chip--klein ${filter.bereich === b.wert ? "chip--aktiv" : ""}`}
+                  onClick={() => setze("bereich", b.wert)}
+                  title={b.hinweis}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="feld feld--ordner">
             <span>Ordner</span>
             <OrdnerWahl ordner={angaben?.ordner ?? []} wert={filter.ordner} onChange={(o) => setze("ordner", o)} />

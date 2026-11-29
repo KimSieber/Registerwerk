@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands, Betroffen, Grund, LaufErgebnis, OrdnerBestand, geaendertMelden } from "./api";
-import { alsDauer, alsZahl, alsZeitpunkt } from "./format";
+import { alsZahl, alsZeitpunkt } from "./format";
 import { useTaetigkeit } from "./taetigkeit";
+import { pruefdauer } from "./register/auswahl";
 import { fehlertext } from "./fehler";
 
 /**
@@ -274,7 +275,7 @@ export function LaufMeldung({ lauf }: { lauf: LaufErgebnis }) {
   return (
     <div className="lauf">
       <p>
-        Durchlauf {lauf.lauf} in {alsDauer(lauf.dauer_ms)}: {alsZahl(lauf.gesehen)} Dateien gesehen,{" "}
+        Durchlauf {lauf.lauf} {pruefdauer(lauf)}: {alsZahl(lauf.gesehen)} Dateien gesehen,{" "}
         <b>{alsZahl(lauf.neu)} neu</b>, <b>{alsZahl(lauf.geaendert)} geändert</b>,{" "}
         <b>{alsZahl(lauf.entfernt)} entfernt</b>, {alsZahl(lauf.unveraendert)} unverändert.
       </p>

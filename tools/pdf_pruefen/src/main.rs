@@ -36,6 +36,10 @@
 //!              und prüft jede Vorschau. Braucht Platz für eine Kopie des
 //!              Registers. Anwendung vorher schließen.
 //! --anfrage "…"  eine Suche in der Kopie aus --suche, mehrfach möglich
+//! --dateibaum  Messung der Prüfung des Dateibaums (v0.1.8): Kern zweimal,
+//!              dann die Teile einzeln und auf mehreren Fäden. Liest nur
+//!              Verzeichnisse und Metadaten, lädt nichts, fasst das Register
+//!              nicht an. Braucht config.local.toml im Arbeitsverzeichnis
 //!
 //! PDFium wird in `REGISTERWERK_PDFIUM` oder in `bibliotheken/pdfium/lib`
 //! ab dem Arbeitsverzeichnis aufwärts gesucht. Dateien mit 0 Byte
@@ -47,6 +51,7 @@ use std::time::Instant;
 use registerwerk_core::{guete, pdf};
 
 mod aufteiltest;
+mod baumtest;
 mod ocrtest;
 mod suchetest;
 mod tempotest;
@@ -83,6 +88,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
+            "--dateibaum" => {
+                baumtest::lauf();
+                return;
+            }
             "--suche" => suche = true,
             "--aufteilen" => aufteilen = true,
             "--neu" => neu = true,

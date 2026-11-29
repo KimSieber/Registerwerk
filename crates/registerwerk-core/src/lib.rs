@@ -22,6 +22,7 @@ pub mod ole;
 pub mod orte;
 pub mod ocr;
 pub mod pdf;
+pub mod pruefstand;
 pub mod regeln;
 pub mod register;
 pub mod scheiben;
@@ -49,7 +50,7 @@ pub use dateibaum::{OrdnerEintrag, OrdnerPruefung};
 pub use regeln::{Regeln, Stufe};
 pub use register::{LaufErgebnis, OnlineOrdner, OrdnerBestand, Register, RegisterStand};
 pub use scheiben::{AufteilErgebnis, DateiVorschau, VorschauStand};
-pub use suche::{Anfrage, DateiDetails, SuchErgebnis, SucheAngaben, SucheAufbau, Treffer, Zaehler};
+pub use suche::{Anfrage, Bereich, DateiDetails, SuchErgebnis, SucheAngaben, SucheAufbau, Treffer, Zaehler};
 pub use textebene::{TextebeneErgebnis, TextebeneStand};
 pub use verschluesselung::{Schluessel, UmstellErgebnis, VerschluesselungStand};
 pub use vorschauen::{Messung, VorschauErgebnis};
@@ -261,20 +262,6 @@ pub fn delta_pruefen(konfig: &Konfiguration, regeln: &Regeln, register: &mut Reg
     register.delta_pruefen(&durchlauf)
 }
 
-/// Wie [`delta_pruefen`], lässt sich während des Durchlaufs über `abbrechen`
-/// anhalten (v0.1.0). Angehalten: `None`.
-pub fn delta_pruefen_abbrechbar(
-    konfig: &Konfiguration,
-    regeln: &Regeln,
-    register: &mut Register,
-    abbrechen: &AtomicBool,
-) -> Ergebnis<Option<Delta>> {
-    match dateibaum::durchlaufen_abbrechbar(konfig, regeln, abbrechen) {
-        Some(durchlauf) => register.delta_pruefen(&durchlauf).map(Some),
-        None => Ok(None),
-    }
-}
-
 /// So lange wartet das Laden höchstens, ohne dass eine neue Datei aus der
 /// Cloud ankommt. Danach geht es mit den vorhandenen weiter.
 pub const LADEN_WARTEN: std::time::Duration = std::time::Duration::from_secs(120);
@@ -289,6 +276,13 @@ pub const LADEN_WARTEN: std::time::Duration = std::time::Duration::from_secs(120
 /// (Dateien und Ordner als Pfad im Register), mit `ohne_online` auch ohne
 /// die "nur online"-Dateien. Mit `weiter` wird nicht länger auf die Cloud
 /// gewartet. Angehalten wird nach dem laufenden Schritt der aktuellen Datei.
+///
+/// Seit v0.1.8 nimmt der Lauf mit `pruefung` den Durchlauf der Prüfung, die
+/// Kim gesehen hat, statt den Dateibaum neu zu lesen. Die Dateien des Deltas
+/// werden dabei einzeln nachgesehen ([`pruefstand::Pruefstand::nachsehen`]).
+/// Ob die Prüfung noch gilt, entscheidet der Aufrufer vorher mit
+/// [`pruefstand::Pruefstand::gilt`]. Ohne `pruefung` wird der Dateibaum gelesen,
+/// angehalten endet der Lauf dann, bevor etwas geschrieben ist.
 #[allow(clippy::too_many_arguments)]
 pub fn verarbeiten(
     konfig: &Konfiguration,
@@ -299,6 +293,7 @@ pub fn verarbeiten(
     ausgeschlossen: &[String],
     ohne_online: bool,
     entfernen: bool,
+    pruefung: Option<&pruefstand::Pruefstand>,
     mut melden: impl FnMut(&Meldung),
     weiter: &AtomicBool,
     abbrechen: &AtomicBool,
@@ -311,7 +306,23 @@ pub fn verarbeiten(
     };
 
     melden(&Meldung { schritt: S::Aufnehmen, erledigt: 0, gesamt: 1, datei: String::new() });
-    let durchlauf = dateibaum::durchlaufen(konfig, regeln);
+    let (durchlauf, unberuehrt) = match pruefung {
+        Some(p) => p.nachsehen(konfig),
+        None => match dateibaum::durchlaufen_abbrechbar(konfig, regeln, abbrechen) {
+            Some(d) => (d, Vec::new()),
+            None => {
+                e.abgebrochen = true;
+                e.dauer_ms = start.elapsed().as_millis() as u64;
+                return Ok(e);
+            }
+        },
+    };
+    e.mit_pruefung = pruefung.is_some();
+    e.unberuehrt = unberuehrt.len() as u64;
+    // Was seit der Prüfung verschwunden oder wieder da ist, bleibt diesmal
+    // unberührt wie Abgewähltes
+    let ausgeschlossen: Vec<String> = ausgeschlossen.iter().cloned().chain(unberuehrt).collect();
+    let ausgeschlossen = ausgeschlossen.as_slice();
     // Entfernen ist seit v0.1.1 Teil des Laufs: außer dem Abgewählten, oder
     // gar nichts mit `entfernen == false`
     e.aufgenommen = if entfernen {
@@ -554,6 +565,16 @@ mod tests {
         register: &mut Register,
         abbrechen: bool,
     ) -> (AblaufErgebnis, Vec<Schritt>) {
+        lauf_mit(konfig, regeln, register, None, abbrechen)
+    }
+
+    fn lauf_mit(
+        konfig: &Konfiguration,
+        regeln: &Regeln,
+        register: &mut Register,
+        pruefung: Option<&pruefstand::Pruefstand>,
+        abbrechen: bool,
+    ) -> (AblaufErgebnis, Vec<Schritt>) {
         let mut schritte: Vec<Schritt> = Vec::new();
         let e = verarbeiten(
             konfig,
@@ -564,6 +585,7 @@ mod tests {
             &[],
             false,
             true,
+            pruefung,
             |m| {
                 if schritte.last() != Some(&m.schritt) {
                     schritte.push(m.schritt);
@@ -627,20 +649,38 @@ mod tests {
         assert_eq!((e.ausgewaehlt, e.inhalte.gelesen, e.ocr.seiten, e.textebene.geschrieben), (0, 0, 0, 0));
     }
 
+    /// Mit der Prüfung nimmt der Lauf auf, auch wenn er gleich angehalten
+    /// wird (v0.1.8). Ohne Prüfung endet er im Dateibaum und schreibt nichts.
     #[test]
     fn angehaltener_lauf_nimmt_nur_auf() {
         let (_tmp, konfig, regeln, mut register) = archiv();
-        let (e, schritte) = lauf(&konfig, &regeln, &mut register, true);
-        assert!(e.abgebrochen);
-        assert_eq!(e.aufgenommen.neu, 1);
+        let ordner = register.ordner().unwrap().to_path_buf();
+        let abbrechen = AtomicBool::new(false);
+        let p = pruefstand::pruefen(&konfig, &regeln, &mut register, &ordner, &abbrechen).unwrap().unwrap();
+        assert!(p.gilt(&konfig, &regeln, &ordner));
+        let (e, schritte) = lauf_mit(&konfig, &regeln, &mut register, Some(&p), true);
+        assert!(e.abgebrochen && e.mit_pruefung);
+        assert_eq!((e.aufgenommen.neu, e.unberuehrt), (1, 0));
         assert_eq!(schritte, [Schritt::Aufnehmen, Schritt::Laden]);
         assert_eq!(e.inhalte.gelesen, 0);
+        // Das Register ist beschrieben, die Prüfung gilt nicht mehr
+        assert!(!p.gilt(&konfig, &regeln, &ordner));
         // Danach steht die Datei weiter an
-        let abbrechen = AtomicBool::new(false);
-        let d = delta_pruefen_abbrechbar(&konfig, &regeln, &mut register, &abbrechen).unwrap().unwrap();
-        assert_eq!(d.dateien.len(), 1);
+        let d = pruefstand::pruefen(&konfig, &regeln, &mut register, &ordner, &abbrechen).unwrap().unwrap();
+        assert_eq!(d.delta.dateien.len(), 1);
         abbrechen.store(true, Ordering::SeqCst);
-        assert!(delta_pruefen_abbrechbar(&konfig, &regeln, &mut register, &abbrechen).unwrap().is_none());
+        assert!(pruefstand::pruefen(&konfig, &regeln, &mut register, &ordner, &abbrechen).unwrap().is_none());
+    }
+
+    #[test]
+    fn angehalten_im_dateibaum_schreibt_nichts() {
+        let (_tmp, konfig, regeln, mut register) = archiv();
+        let (e, schritte) = lauf(&konfig, &regeln, &mut register, true);
+        assert!(e.abgebrochen && !e.mit_pruefung);
+        assert_eq!(e.aufgenommen.neu, 0);
+        assert_eq!(schritte, [Schritt::Aufnehmen]);
+        let n: i64 = register.db.query_row("SELECT count(*) FROM datei", [], |z| z.get(0)).unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]

@@ -74,9 +74,28 @@ const G_KOMPAKT: f64 = 0.7;
 /// Nur über ein ähnliches Wort gefunden.
 const G_UNSCHARF: f64 = 0.5;
 
+/// Wo gesucht wird (v0.1.8).
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum Bereich {
+    /// Dateiname, Ordner und Text, wie bisher.
+    #[default]
+    Alles,
+    /// Nur im Dateinamen. Jedes Suchwort muss darin vorkommen, auch als Teil
+    /// eines Wortes. Ohne ähnliche Wörter.
+    Name,
+    /// Der ganze Dateiname gleicht dem Suchtext, mit oder ohne Endung.
+    /// Groß- und Kleinschreibung und Akzente zählen nicht. Auch Namen unter
+    /// drei Zeichen werden gefunden. Für Namen wie „0051“, die als Teil in
+    /// vielen Texten vorkommen.
+    Genau,
+}
+
 /// Eine Suchanfrage.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct Anfrage {
+    /// Suchwörter. Wörter in Anführungszeichen (`"Haus Grund Hof"`) treffen
+    /// nur, wenn sie genau so hintereinander stehen (v0.1.8).
     pub text: String,
     /// Dokumentdatum von, als `JJJJ`, `JJJJ-MM` oder `JJJJ-MM-TT`.
     pub von: Option<String>,
@@ -93,6 +112,9 @@ pub struct Anfrage {
     /// Höchstzahl der Treffer, 0: [`MAX_TREFFER`].
     #[serde(default)]
     pub max: usize,
+    /// Wo gesucht wird (v0.1.8).
+    #[serde(default)]
+    pub bereich: Bereich,
 }
 
 /// Ein Dokument in der Trefferliste.
@@ -151,6 +173,77 @@ pub fn kompakt(s: &str) -> String {
 /// Ein Wort als Zeichenkette für FTS5 (in Anführungszeichen).
 fn fts(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
+}
+
+/// Zeichen, die einen genauen Ausdruck einfassen: gerade und typografische
+/// Anführungszeichen, die macOS beim Tippen einsetzen kann.
+const ANFUEHRUNG: [char; 5] = ['"', '„', '“', '”', '«'];
+
+/// Ein Begriff der Suche.
+#[derive(Debug, Clone, PartialEq)]
+enum Begriff {
+    /// Ein Wort, gefaltet ([`falten`]), ohne Satzzeichen am Rand.
+    Wort(String),
+    /// Ein genauer Ausdruck in Anführungszeichen, gefaltet und mit einfachem
+    /// Leerzeichen zwischen den Wörtern ([`woertlich`]).
+    Ausdruck(String),
+}
+
+/// Zerlegt den Suchtext in Wörter und Ausdrücke in Anführungszeichen. Ein
+/// nicht geschlossenes Anführungszeichen gilt bis zum Ende, so trifft die
+/// Suche schon beim Tippen. Liefert dazu die übergangenen Wörter (kürzer als
+/// [`MIN_ZEICHEN`]).
+fn zerlegen(text: &str) -> (Vec<Begriff>, Vec<String>) {
+    let mut begriffe = Vec::new();
+    let mut uebergangen = Vec::new();
+    for (i, teil) in text.split(&ANFUEHRUNG[..]).enumerate() {
+        if i % 2 == 1 {
+            let a = woertlich(teil);
+            if kompakt(&a).chars().count() >= MIN_ZEICHEN {
+                begriffe.push(Begriff::Ausdruck(a));
+            } else if !teil.trim().is_empty() {
+                uebergangen.push(format!("\"{}\"", teil.trim()));
+            }
+            continue;
+        }
+        for roh in teil.split_whitespace() {
+            let wort = falten(roh.trim_matches(|c: char| !c.is_alphanumeric()));
+            if wort.chars().count() < MIN_ZEICHEN {
+                uebergangen.push(roh.to_string());
+            } else {
+                begriffe.push(Begriff::Wort(wort));
+            }
+        }
+    }
+    (begriffe, uebergangen)
+}
+
+/// Text für den Vergleich genauer Ausdrücke: gefaltet, Leerraum, Bindestriche
+/// und weiche Trennzeichen als ein Leerzeichen. Was der kompakte Index als
+/// zusammenhängend findet, findet dieser Vergleich mit Wortgrenzen.
+pub fn woertlich(s: &str) -> String {
+    let mut aus = String::with_capacity(s.len());
+    let mut luecke = false;
+    for c in falten(s).chars() {
+        if c.is_whitespace() || c == '-' || c == '\u{ad}' {
+            luecke = !aus.is_empty();
+        } else {
+            if luecke {
+                aus.push(' ');
+                luecke = false;
+            }
+            aus.push(c);
+        }
+    }
+    aus
+}
+
+/// Name ohne Endung: alles vor dem letzten Punkt, wenn davor etwas steht.
+fn ohne_endung(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((vorn, _)) if !vorn.is_empty() => vorn,
+        _ => name,
+    }
 }
 
 fn ordner_von(pfad: &str) -> &str {
@@ -447,24 +540,113 @@ impl Register {
         Ok(funde)
     }
 
+    /// Ein Begriff nur im Dateinamen (v0.1.8): Trigramme über den Namen, ohne
+    /// ähnliche Wörter. Ein Ausdruck muss mit einfachem Leerzeichen zwischen
+    /// den Wörtern im Namen stehen.
+    fn im_namen_finden(&self, begriff: &str) -> Ergebnis<HashMap<i64, Fund>> {
+        let mut funde: HashMap<i64, Fund> = HashMap::new();
+        let mut abfrage = self.db.prepare_cached("SELECT rowid FROM suche_datei WHERE suche_datei MATCH ?1")?;
+        for id in abfrage.query_map([format!("name : {}", fts(begriff))], |z| z.get::<_, i64>(0))? {
+            funde.insert(id?, Fund { gewicht: G_NAME, im_namen: true, ..Default::default() });
+        }
+        Ok(funde)
+    }
+
+    /// Ein genauer Ausdruck (v0.1.8): Die Wörter stehen genau so
+    /// hintereinander, getrennt nur durch Leerraum oder Bindestrich. Am Anfang
+    /// und Ende darf er Teil eines Wortes sein, wie ein einzelnes Suchwort.
+    /// Gesucht wird im Namen, im Ordner und im Text, ohne ähnliche Wörter.
+    /// Jede Seite, die der kompakte Index meldet, wird im Text geprüft.
+    fn ausdruck_finden(&self, ausdruck: &str) -> Ergebnis<HashMap<i64, Fund>> {
+        let mut funde: HashMap<i64, Fund> = HashMap::new();
+        let q = fts(ausdruck);
+        for (spalte, gewicht) in [("name", G_NAME), ("ordner", G_ORDNER)] {
+            let mut abfrage = self.db.prepare_cached("SELECT rowid FROM suche_datei WHERE suche_datei MATCH ?1")?;
+            for id in abfrage.query_map([format!("{spalte} : {q}")], |z| z.get::<_, i64>(0))? {
+                let fund = funde.entry(id?).or_default();
+                fund.gewicht = fund.gewicht.max(gewicht);
+                fund.im_namen |= spalte == "name";
+            }
+        }
+        let mut seiten: HashMap<i64, f64> = HashMap::new();
+        let mut abfrage = self.db.prepare_cached("SELECT rowid FROM suche_kompakt WHERE suche_kompakt MATCH ?1")?;
+        let mut text = self.db.prepare_cached("SELECT text FROM seite_text WHERE datei = ?1 AND nr = ?2")?;
+        for s in abfrage.query_map([fts(&kompakt(ausdruck))], |z| z.get::<_, i64>(0))? {
+            let s = s?;
+            let t: String = text.query_row([s / SEITEN_FAKTOR, s % SEITEN_FAKTOR], |z| z.get(0))?;
+            if woertlich(&t).contains(ausdruck) {
+                seiten.insert(s, G_TEXT);
+            }
+        }
+        seiten_eintragen(&mut funde, seiten, false);
+        Ok(funde)
+    }
+
+    /// Dateien, deren ganzer Name dem Suchtext gleicht, mit oder ohne Endung
+    /// (v0.1.8, [`Bereich::Genau`]). Ab drei Zeichen über die Trigramme des
+    /// Namens, sonst über alle Namen.
+    fn name_genau(&self, text: &str) -> Ergebnis<HashMap<i64, Fund>> {
+        let gesucht = falten(text.trim().trim_matches(&ANFUEHRUNG[..]).trim());
+        let mut funde: HashMap<i64, Fund> = HashMap::new();
+        if gesucht.is_empty() {
+            return Ok(funde);
+        }
+        let mut pruefen = |id: i64, name: String| {
+            let name = falten(&name);
+            if name == gesucht || ohne_endung(&name) == gesucht {
+                funde.insert(id, Fund { gewicht: G_NAME, im_namen: true, ..Default::default() });
+            }
+        };
+        if gesucht.chars().count() >= MIN_ZEICHEN {
+            let mut abfrage = self.db.prepare_cached(
+                "SELECT d.id, d.name FROM suche_datei s JOIN datei d ON d.id = s.rowid WHERE suche_datei MATCH ?1",
+            )?;
+            for z in abfrage.query_map([format!("name : {}", fts(&gesucht))], |z| Ok((z.get(0)?, z.get(1)?)))? {
+                let (id, name) = z?;
+                pruefen(id, name);
+            }
+        } else {
+            let mut abfrage = self.db.prepare_cached("SELECT id, name FROM datei WHERE length(name) <= ?1")?;
+            // Ein Name mit Endung ist höchstens um die Endung länger
+            for z in abfrage.query_map([gesucht.len() as i64 + 32], |z| Ok((z.get(0)?, z.get(1)?)))? {
+                let (id, name) = z?;
+                pruefen(id, name);
+            }
+        }
+        Ok(funde)
+    }
+
     /// Sucht Dokumente. Jedes Suchwort muss vorkommen, im Namen, im Ordner
     /// oder auf einer Seite. Groß- und Kleinschreibung und Akzente zählen
-    /// nicht, Teile von Wörtern werden gefunden.
+    /// nicht, Teile von Wörtern werden gefunden. Wörter in Anführungszeichen
+    /// müssen genau so hintereinander stehen (v0.1.8). Mit [`Anfrage::bereich`]
+    /// nur im Dateinamen oder nach dem genauen Dateinamen.
     pub fn suchen(&self, anfrage: &Anfrage) -> Ergebnis<SuchErgebnis> {
         let start = Instant::now();
         let mut e = SuchErgebnis::default();
         let mut gesamt: Option<HashMap<i64, Gesamt>> = None;
-        for roh in anfrage.text.split_whitespace() {
-            let wort = falten(roh.trim_matches(|c: char| !c.is_alphanumeric()));
-            if wort.chars().count() < MIN_ZEICHEN {
-                if !roh.is_empty() {
-                    e.uebergangen.push(roh.to_string());
-                }
-                continue;
+        let (begriffe, uebergangen) = if anfrage.bereich == Bereich::Genau {
+            let gesucht = falten(anfrage.text.trim().trim_matches(&ANFUEHRUNG[..]).trim());
+            if !gesucht.is_empty() {
+                e.woerter.push(gesucht);
+                let funde = self.name_genau(&anfrage.text)?;
+                gesamt = Some(funde.into_iter().map(|(id, f)| (id, Gesamt::default().mit(f))).collect());
             }
+            (Vec::new(), Vec::new())
+        } else {
+            zerlegen(&anfrage.text)
+        };
+        e.uebergangen = uebergangen;
+        for begriff in begriffe {
+            let (wort, mut funde) = match (&begriff, anfrage.bereich) {
+                (Begriff::Ausdruck(a), Bereich::Name) => (format!("\"{a}\""), self.im_namen_finden(a)?),
+                (Begriff::Ausdruck(a), _) => (format!("\"{a}\""), self.ausdruck_finden(a)?),
+                (Begriff::Wort(w), Bereich::Name) => (w.clone(), self.im_namen_finden(w)?),
+                (Begriff::Wort(w), _) => (w.clone(), self.wort_finden(w)?),
+            };
             e.woerter.push(wort.clone());
-            let mut funde = self.wort_finden(&wort)?;
-            if funde.len() < UNSCHARF_UNTER {
+            let unscharf = matches!(begriff, Begriff::Wort(_)) && anfrage.bereich == Bereich::Alles;
+            if unscharf && funde.len() < UNSCHARF_UNTER {
                 let varianten = self.aehnliche_woerter(&wort)?;
                 if !varianten.is_empty() {
                     for (id, f) in self.aehnliche_finden(&varianten)? {
@@ -999,5 +1181,100 @@ mod tests {
         assert_eq!(auffuellen("2019", "0000-01-01"), "2019-01-01");
         assert_eq!(auffuellen("2019-04", "9999-12-31"), "2019-04-31");
         assert_eq!(ordner_von("A/B/c.pdf"), "A/B");
+    }
+
+    /// Genauer Ausdruck in Anführungszeichen wie bei Google (v0.1.8)
+    #[test]
+    fn ausdruck_in_anfuehrungszeichen() {
+        let r = register(&[
+            ("A/genau.pdf", &["Erbe: Haus Grund Hof in Stuttgart"]),
+            ("A/zeilen.pdf", &["Haus\nGrund-\nHof"]),
+            ("A/verteilt.pdf", &["Haus und Hof, dazu Grund"]),
+            ("A/umgestellt.pdf", &["Hof Grund Haus"]),
+            ("A/zusammen.pdf", &["HausGrundHof"]),
+            ("A/Haus Grund Hof.txt", &[]),
+        ]);
+        // ohne Anführungszeichen: alle Wörter irgendwo
+        let mut ohne = namen(&suche(&r, "Haus Grund Hof")).into_iter().map(String::from).collect::<Vec<_>>();
+        ohne.sort();
+        assert_eq!(ohne, ["Haus Grund Hof.txt", "genau.pdf", "umgestellt.pdf", "verteilt.pdf", "zeilen.pdf", "zusammen.pdf"]);
+        // mit: nur genau so hintereinander, auch über Zeilen und Bindestrich, und im Namen
+        let e = suche(&r, "\"haus grund hof\"");
+        assert_eq!(namen(&e), ["Haus Grund Hof.txt", "genau.pdf", "zeilen.pdf"]);
+        assert_eq!(e.woerter, ["\"haus grund hof\""]);
+        assert_eq!(e.treffer[1].trefferseiten, [1]);
+        // typografische Anführungszeichen, ein offenes gilt bis zum Ende,
+        // zusammen mit einem einzelnen Wort
+        assert_eq!(namen(&suche(&r, "„Haus Grund Hof“")), namen(&e));
+        assert_eq!(namen(&suche(&r, "Stuttgart \"Grund Hof")), ["genau.pdf"]);
+        // Teil eines Wortes am Rand, wie ein einzelnes Suchwort
+        assert_eq!(namen(&suche(&r, "\"aus Grund Ho\"")), ["Haus Grund Hof.txt", "genau.pdf", "zeilen.pdf"]);
+        // ein Wort in Anführungszeichen: ohne ähnliche Wörter
+        assert!(suche(&r, "\"Huas\"").treffer.is_empty());
+        // zu kurz: übergangen
+        let e = suche(&r, "\"a b\" Hof");
+        assert_eq!(e.uebergangen, ["\"a b\""]);
+        assert_eq!(e.woerter, ["hof"]);
+    }
+
+    fn im_bereich(r: &Register, text: &str, bereich: Bereich) -> Vec<String> {
+        let mut n: Vec<String> = r
+            .suchen(&Anfrage { text: text.into(), bereich, ..Default::default() })
+            .unwrap()
+            .treffer
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        n.sort();
+        n
+    }
+
+    /// Nur im Dateinamen, wahlweise der ganze Name (v0.1.8)
+    #[test]
+    fn nur_im_dateinamen_und_genau() {
+        let r = register(&[
+            ("A/0051", &[]),
+            ("A/Belege/0051.pdf", &["Rechnung"]),
+            ("A/Belege/Rechnung 0051 Bauhaus.pdf", &["Beleg"]),
+            ("A/Belege/Brief.pdf", &["Kundennummer 0051 vom Amt"]),
+            ("A/0051/Notiz.txt", &["Text"]),
+            ("A/Ab", &[]),
+            ("A/Änderung.TXT", &[]),
+        ]);
+        // überall: auch Text und Ordner
+        assert_eq!(im_bereich(&r, "0051", Bereich::Alles).len(), 5);
+        // nur im Namen, auch als Teil
+        assert_eq!(im_bereich(&r, "0051", Bereich::Name), ["0051", "0051.pdf", "Rechnung 0051 Bauhaus.pdf"]);
+        assert_eq!(im_bereich(&r, "rechnung bauhaus", Bereich::Name), ["Rechnung 0051 Bauhaus.pdf"]);
+        assert_eq!(im_bereich(&r, "\"0051 bauhaus\"", Bereich::Name), ["Rechnung 0051 Bauhaus.pdf"]);
+        assert!(im_bereich(&r, "Kundennummer", Bereich::Name).is_empty(), "nicht im Text");
+        assert!(im_bereich(&r, "Rechnnug", Bereich::Name).is_empty(), "ohne ähnliche Wörter");
+        // genau: ganzer Name, mit oder ohne Endung
+        assert_eq!(im_bereich(&r, "0051", Bereich::Genau), ["0051", "0051.pdf"]);
+        assert_eq!(im_bereich(&r, " 0051.PDF ", Bereich::Genau), ["0051.pdf"]);
+        assert_eq!(im_bereich(&r, "\"aenderung\"", Bereich::Genau), Vec::<String>::new());
+        assert_eq!(im_bereich(&r, "änderung", Bereich::Genau), ["Änderung.TXT"]);
+        assert_eq!(im_bereich(&r, "anderung.txt", Bereich::Genau), ["Änderung.TXT"]);
+        // kurze Namen ohne Trigramme
+        assert_eq!(im_bereich(&r, "ab", Bereich::Genau), ["Ab"]);
+        assert!(im_bereich(&r, "", Bereich::Genau).is_empty());
+        // Bereich und Filter zusammen
+        let a = Anfrage { text: "0051".into(), bereich: Bereich::Genau, ordner: Some("A/Belege".into()), ..Default::default() };
+        assert_eq!(namen(&r.suchen(&a).unwrap()), ["0051.pdf"]);
+    }
+
+    #[test]
+    fn hilfen_fuer_ausdruecke() {
+        assert_eq!(woertlich("  Haus\n\tGrund-\u{ad}Hof  "), "haus grund hof");
+        assert_eq!(ohne_endung("a.pdf"), "a");
+        assert_eq!(ohne_endung(".profil"), ".profil");
+        assert_eq!(ohne_endung("ohne"), "ohne");
+        let (b, u) = zerlegen("x \"Haus Grund\" Rechnung «Hof");
+        assert_eq!(
+            b,
+            [Begriff::Ausdruck("haus grund".into()), Begriff::Wort("rechnung".into()), Begriff::Ausdruck("hof".into())]
+        );
+        assert_eq!(u, ["x"]);
+        assert_eq!(zerlegen("\"\"").0, []);
     }
 }

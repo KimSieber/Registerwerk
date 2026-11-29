@@ -9,7 +9,7 @@ dessen Originale nur noch in der Cloud liegen. Es hält Volltext und lesbare
 Vorschauen aller Seiten lokal vor, sodass die Suche ohne Download der Originale
 funktioniert.
 
-**Stand:** v0.1.7 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
+**Stand:** v0.1.8 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
 mit der Suche und prüft im Hintergrund, was neu, geändert oder noch offen ist.
 Steht etwas an, führt ein Knopf zum Ordnerbaum mit Dateilisten. Lesen und Suchen
 ändern das Register nicht, so gleicht die Dropbox nur echte Änderungen ab. Ein
@@ -22,8 +22,8 @@ der Text von Office-, Pages-, RTF-, HTML- und Textdateien sowie Visitenkarten
 (auch sehr alter Formate wie Word 2, Excel 4 oder Lotus 1-2-3) und eine Vorschau jeder PDF-Seite,
 jedes Bildes und jeder Textdatei eingelesen. Seiten ohne Text und Bilder werden
 per OCR erkannt, in Scans kommt der erkannte Text als unsichtbare Textebene in
-die PDF. Die Suche ist fehlertolerant, mit Filtern nach Ordner, Datum und
-Dateityp. Mehrere Geräte können nacheinander auf demselben Register arbeiten.
+die PDF. Die Suche ist fehlertolerant, kennt genaue Ausdrücke in Anführungszeichen
+und die Suche nur im Dateinamen, mit Filtern nach Ordner, Datum und Dateityp. Mehrere Geräte können nacheinander auf demselben Register arbeiten.
 
 ## Warum
 
@@ -144,7 +144,8 @@ in der Entwicklungsdokumentation unter `docs/`:
 [v0.1.4](docs/v0.1.4%20Entwicklungsdokumentation.md),
 [v0.1.5](docs/v0.1.5%20Entwicklungsdokumentation.md),
 [v0.1.6](docs/v0.1.6%20Entwicklungsdokumentation.md),
-[v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md).
+[v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md),
+[v0.1.8](docs/v0.1.8%20Entwicklungsdokumentation.md).
 
 ## Aufbau des Repos
 
@@ -204,6 +205,7 @@ cargo run --release -p pdf_pruefen -- --ocr 100 <Ordner>     # Messung der OCR
 cargo run --release -p pdf_pruefen -- --textebene 20 <Ordner> # Probe der Textebene, Kopien in target/
 cargo run --release -p pdf_pruefen -- --suche                # Messung der Suche an einer Registerkopie in target/
 cargo run --release -p pdf_pruefen -- --anfrage "Edeka Quittung"  # Suche in dieser Kopie
+cargo run --release -p pdf_pruefen -- --dateibaum            # Messung der Prüfung des Dateibaums, ohne das Register
 cargo run --release -p pdf_pruefen -- --aufteilen <Register-Ordner>  # Probe: Scheiben aufteilen an einer Kopie in target/
 ```
 

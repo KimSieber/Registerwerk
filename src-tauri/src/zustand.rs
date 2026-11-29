@@ -3,9 +3,10 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use registerwerk_core::{Delta, Fortschritt, Register};
+use registerwerk_core::pruefstand::Pruefstand;
+use registerwerk_core::{Fortschritt, Register};
 use registerwerk_core::anwendung::fehlermeldung::{Antwort, Fehlermeldung};
 use registerwerk_core::Fehler;
 use registerwerk_core::anwendung::{Belegung, Drossel};
@@ -49,9 +50,10 @@ pub(crate) fn melder(kanal: Channel<Fortschritt>) -> impl FnMut(&Fortschritt) {
 }
 
 /// Ergebnis der letzten Deltaprüfung (v0.0.8). Die Dateien bleiben hier,
-/// die Oberfläche holt sie je Ordner beim Aufklappen.
+/// die Oberfläche holt sie je Ordner beim Aufklappen. Seit v0.1.8 mit dem
+/// Durchlauf, den „Verarbeiten“ übernimmt.
 #[derive(Default)]
-pub(crate) struct DeltaStand(pub(crate) Mutex<Option<Delta>>);
+pub(crate) struct DeltaStand(pub(crate) Mutex<Option<Arc<Pruefstand>>>);
 
 /// Abbruch einer laufenden Ordnerprüfung.
 #[derive(Default)]

@@ -12,6 +12,7 @@ import vite from "./vite.config";
 /** Dateien mit Logik, deren Abdeckung gemessen wird */
 export const LOGIK = [
   "src/fehler.ts",
+  "src/fenster.ts",
   "src/schluesselstand.ts",
   "src/ordner/stufen.ts",
   "src/register/auswahl.ts",

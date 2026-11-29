@@ -208,10 +208,24 @@ export type AblaufErgebnis = {
 	textebene: TextebeneErgebnis,
 	auslagern: AuslagernErgebnis,
 	abgebrochen: boolean,
+	/**
+	 *  Der Lauf nahm den Durchlauf der Prüfung, statt den Dateibaum neu zu
+	 *  lesen (v0.1.8).
+	 */
+	mit_pruefung: boolean,
+	/**
+	 *  Dateien, die seit der Prüfung verschwunden oder wieder da sind. Sie
+	 *  blieben diesmal unberührt und stehen bei der nächsten Prüfung an (v0.1.8).
+	 */
+	unberuehrt: number,
 };
 
 /**  Eine Suchanfrage. */
 export type Anfrage = {
+	/**
+	 *  Suchwörter. Wörter in Anführungszeichen (`"Haus Grund Hof"`) treffen
+	 *  nur, wenn sie genau so hintereinander stehen (v0.1.8).
+	 */
 	text: string,
 	/**  Dokumentdatum von, als `JJJJ`, `JJJJ-MM` oder `JJJJ-MM-TT`. */
 	von: string | null,
@@ -225,6 +239,8 @@ export type Anfrage = {
 	nach_datum?: boolean,
 	/**  Höchstzahl der Treffer, 0: [`MAX_TREFFER`]. */
 	max?: number,
+	/**  Wo gesucht wird (v0.1.8). */
+	bereich?: Bereich,
 };
 
 export type AppInfo = {
@@ -311,6 +327,23 @@ export type BaumEintrag = {
 	/**  Geräte, die den Ordner gesehen haben. */
 	geraete: string[],
 };
+
+/**  Wo gesucht wird (v0.1.8). */
+export type Bereich = 
+/**  Dateiname, Ordner und Text, wie bisher. */
+"alles" | 
+/**
+ *  Nur im Dateinamen. Jedes Suchwort muss darin vorkommen, auch als Teil
+ *  eines Wortes. Ohne ähnliche Wörter.
+ */
+"name" | 
+/**
+ *  Der ganze Dateiname gleicht dem Suchtext, mit oder ohne Endung.
+ *  Groß- und Kleinschreibung und Akzente zählen nicht. Auch Namen unter
+ *  drei Zeichen werden gefunden. Für Namen wie „0051“, die als Teil in
+ *  vielen Texten vorkommen.
+ */
+"genau";
 
 export type Betroffen = {
 	/**  Pfad relativ zum Cloud-Ordner. */
@@ -544,7 +577,10 @@ export type LadenErgebnis = {
 /**  Ergebnis eines Abgleichs zwischen Dateibaum und Register. */
 export type LaufErgebnis = {
 	lauf: number,
+	/**  Dauer des Abgleichs im Register, ohne den Dateibaum. */
 	dauer_ms: number,
+	/**  Dauer des Durchlaufs durch den Dateibaum (v0.1.8). */
+	dateibaum_ms: number,
 	/**  Dateien, die der Durchlauf gesehen hat. */
 	gesehen: number,
 	neu: number,

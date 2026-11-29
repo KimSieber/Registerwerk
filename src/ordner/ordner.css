@@ -347,7 +347,11 @@ button.stufenwahl__knopf--eigene:hover { color: #fff; }
   flex-direction: column;
   gap: 10px;
   font-size: 13px;
+  /* Höchste Höhe setzt Registerinfo.tsx nach der Fenstergröße (v0.1.8) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+.registerinfo__feld > * { flex: none; }
 .registerinfo__feld h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .registerinfo__ort { overflow-wrap: anywhere; font-size: 12px; }
 .registerinfo__zahlen { margin: 0; display: grid; grid-template-columns: 120px 1fr; gap: 5px 12px; }

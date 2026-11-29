@@ -1,7 +1,8 @@
 {
   "name": "registerwerk",
   "private": true,
-  "version": "0.1.7",
+  "version": "0.1.8",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

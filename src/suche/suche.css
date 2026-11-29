@@ -215,6 +215,8 @@ body {
 .feld { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 0; }
 .feld--ordner { flex: 2 1 260px; position: relative; }
 .feld--dateityp { flex: 1 1 100%; }
+/* „Suchen in“ (v0.1.8): eine eigene Zeile über den übrigen Kriterien */
+.feld--bereich { flex: 1 1 100%; }
 .feld--jahr { flex: 0 1 130px; }
 .feld--zeitraum { flex: 0 1 320px; }
 .zeitraum { display: flex; align-items: center; gap: 6px; }

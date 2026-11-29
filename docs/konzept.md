@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.7). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.8). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -41,11 +41,11 @@ Registerwerk führt ein durchsuchbares Register über ein privates Dokumentenarc
 - Volltext aller Seiten, nicht nur der ersten
 - Text aus Office-, OpenDocument-, Pages-, Keynote- und Textdateien (seit v0.0.6), aus doc, xls und ppt (seit v0.0.7), aus RTF, HTML, csv, tsv, log und Visitenkarten sowie aus Word 2 bis 95, Excel 2 bis 95, Lotus 1-2-3 und Pages '09 (seit v0.0.9)
 - Vorschau aller Seiten, auch für einzelne Bilder im Archiv (seit v0.0.6) und für Textdateien (seit v0.0.7, weitere Textformate seit v0.0.9)
-- Fehlertolerante Suche mit Gewichtung von Dateiname und Pfad
+- Fehlertolerante Suche mit Gewichtung von Dateiname und Pfad, genaue Ausdrücke in Anführungszeichen und Suche nur im Dateinamen (seit v0.1.8)
 - Öffnen des Originals aus dem Cloud-Ordner
 - OCR für Seiten ohne Text und für einzelne Bilder im Archiv
 - Anwendung mit eigener Oberfläche für Indizierung, Suche und Anzeige
-- Delta-Lauf: Prüfung beim Öffnen, Auswahl im Ordnerbaum, Verarbeitung durch alle Schritte, Laden von "nur online"-Dateien und Zurückstellen auf "nur online" (seit v0.0.8)
+- Delta-Lauf: Prüfung beim Öffnen, Auswahl im Ordnerbaum, Verarbeitung durch alle Schritte, Laden von "nur online"-Dateien und Zurückstellen auf "nur online" (seit v0.0.8). Verarbeitet wird, was die Prüfung gezeigt hat (seit v0.1.8)
 - Lesen, Suchen und Prüfen ändern das Register nicht. Geschrieben wird nur, wenn eine Datei neu, geändert oder entfernt ist (seit v0.0.9)
 - Verschlüsseltes Register mit einem Schlüssel, den Kim selbst erzeugt und verwahrt, je Gerät im Schlüsselbund (seit v0.1.0)
 - Entfernen aus dem Register als Schritt des Delta-Laufs, abwählbar (seit v0.1.1)
@@ -135,6 +135,15 @@ Umgesetzt in v0.0.8 (Stufe 4, ohne Sperre und Inhalts-Hash).
 3. **Auswählen:** Alles ist angehakt, auch "nur online" und zu Entfernendes. Ordner und Dateien lassen sich herausnehmen, alle "nur online"-Dateien und alles zu Entfernende je mit einem Schalter. Dateien nur mit Namen kommen immer ins Register.
 4. **Verarbeiten:** neue und geänderte Dateien aufnehmen und das Ausgewählte entfernen (seit v0.1.1) → aus der Cloud laden → Inhalte lesen → Vorschauen erzeugen → Text erkennen → in PDFs schreiben → wieder "nur online" → Suchindex nachführen. Jeder Schritt nur für die Auswahl.
 5. **Entfernen** war bis v0.1.0 ein eigener Schritt. Seit v0.1.1 gehört es zu „Verarbeiten“, der Knopf nennt die Zahl („Verarbeiten und 12 entfernen“).
+
+**Grundlage von „Verarbeiten“** (seit v0.1.8): Verarbeitet wird genau das, was die Prüfung gezeigt und Kim bestätigt hat. Bis v0.1.7 las „Verarbeiten“ den Dateibaum neu und entfernte dabei auch Dateien, die erst nach der Prüfung verschwunden waren und in keiner Liste standen.
+
+- Die Prüfung behält ihren Durchlauf samt einer Kennung des Standes: Register-Datei (Größe, Änderungszeit, Journal), Ordner des Registers, Gerät, Äste, Regeln. Erhoben wird sie vor dem Durchlauf.
+- Weicht die Kennung beim Verarbeiten ab, wurde seither ins Register geschrieben oder etwas umgestellt. Dann liest „Verarbeiten“ den Dateibaum wie bisher neu. Ebenso, wenn die Prüfung mehr als 5.000 zu entfernende Dateien hatte und nicht alle kennt.
+- Sonst werden nur die Dateien des Deltas einzeln nachgesehen: Was seither verschwunden ist, bleibt diesmal unberührt. Was sich geändert hat, wird mit dem neuen Stand verarbeitet. Eine zu entfernende Datei, die wieder da ist, bleibt. Entfernen nach den Regeln hängt nicht an der Datei.
+- Dateien, die erst nach der Prüfung dazukommen, zeigt die nächste Prüfung.
+
+Der Dateibaum wird seit v0.1.8 mit 8 Fäden gelesen (Abschnitt 13, Dateibaum). Der Reiter „Register“ nennt die Dauer der Prüfung getrennt nach Dateibaum und Abgleich im Register.
 
 Läuft im Hintergrund eine Tätigkeit am Register (Prüfung, Verarbeiten, Aufteilen, Verschlüsseln), zeigt der Reiter „Register“ einen Kreisel, der Tooltip nennt sie (seit v0.1.1).
 
@@ -402,6 +411,8 @@ Umgesetzt in v0.0.6 (Stufe 2). Einzelheiten in der Entwicklungsdokumentation v0.
 ### Treffer
 
 - Jedes Suchwort muss vorkommen, im Dateinamen, im Ordner oder auf einer Seite. Wörter unter 3 Zeichen werden übergangen.
+- **Genauer Ausdruck** (seit v0.1.8): Wörter in Anführungszeichen (`"Haus Grund Hof"`) treffen nur, wenn sie genau so hintereinander stehen, getrennt nur durch Leerraum oder Bindestrich. Am Anfang und Ende darf der Ausdruck Teil eines Wortes sein. Ohne ähnliche Wörter. Gerade und typografische Anführungszeichen gelten gleich. Die Kandidaten liefert der kompakte Index, jede Seite wird im gespeicherten Text geprüft.
+- **Suchen in** (seit v0.1.8, Kriterien): „Name und Inhalt“ wie bisher, „Nur Dateiname“ (jedes Suchwort im Namen, auch als Teil, ohne ähnliche Wörter) oder „Genauer Dateiname“ (der ganze Name gleicht dem Suchtext, mit oder ohne Endung, Groß- und Kleinschreibung egal). So ist eine Datei „0051“ ohne die vielen Treffer im Text zu finden.
 - Treffer je Dokument. Gewichtung: Dateiname 8, Ordner 3, Text 1. Steht ein Wort nur über eine Wortgrenze hinweg im Text, zählt es 0,7, über ein ähnliches Wort die Hälfte. **Annahme**
 - Sortierung nach Relevanz oder nach dem Dokumentdatum (Abschnitt 9), neueste zuerst.
 - Filter: Ordner samt Unterordnern, Jahr, Datum von–bis (ein unscharfes Datum wie „2019“ passt bei Überschneidung), Dateityp in Gruppen oder einzeln.
@@ -448,6 +459,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | Vertrag zur Oberfläche | `src/bindungen.ts` aus Rust erzeugt mit tauri-specta (`=2.0.0-rc.29`, specta `=2.0.0-rc.28`, specta-typescript `=0.0.15`, Vorabversionen fest). Ein Test ist rot, wenn die Datei veraltet ist. Fehler als `{ code, meldung }`, der Code ist die Variante von `Fehler`, Meldungen deutsch | entschieden, seit v0.1.7 |
 | Fehler der Leser | `Lesefehler` mit Art (Unlesbar, Verschluesselt, NichtUnterstuetzt, ZuGross, Abgebrochen). Rückfall und Abbruch entscheiden nach der Art, nie nach dem Text | entschieden, seit v0.1.7 |
 | Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest, braucht Node 22.12 oder neuer), bisher nur reine Funktionen. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
+| Dateibaum | `read_dir` und Metadaten auf 8 Fäden aus einer gemeinsamen Schlange, Auswertung in einem Faden, Ergebnis nach Pfad sortiert | entschieden, seit v0.1.8 (gemessen, Abschnitt 13) |
 | Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium und Sprachdaten nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
@@ -522,6 +534,22 @@ Gemessen mit `pdf_pruefen --suche` auf einer Kopie des Pilot-Registers (10.972 S
 
 Ein zweiter Trigramm-Index über den Text mit Leerraum hätte den Index verdoppelt und fand nichts zusätzlich. Er entfiel.
 
+### Dateibaum (v0.1.8)
+
+Gemessen am 29.11.2026 auf dem Notebook mit `pdf_pruefen --dateibaum`: 345.000 Dateien in 27.000 Ordnern mit Regel, davon 322.000 Platzhalter mit 0 Byte.
+
+| Größe | Wert |
+|---|---|
+| ein Faden, wie bis v0.1.7 | 17,5 bis 19,9 s |
+| davon nur Verzeichnisse | 2,0 s |
+| dazu Metadaten | 12,3 s |
+| dazu Kennzeichen der Dropbox | 17,9 s |
+| 2 / 4 / 8 / 16 Fäden | 9,1 / 5,1 / 4,0 / 4,0 s |
+
+Die Zeit geht in Metadaten und Kennzeichen. Beide warten auf das Dateisystem und lassen sich verteilen. Registerwerk liest seither mit 8 Fäden.
+
+In der Anwendung mit dem produktiven Register (29.11.2026, v0.1.8): erste Prüfung beim Öffnen rund 13 s, Prüfung nach dem Verarbeiten rund 7 s, nach Änderung eines Ordners rund 5 s. Die erste Prüfung nach dem Start ist langsamer, weil Register und Dateisystem noch nicht im Speicher liegen. „Verarbeiten“ wartet nicht mehr auf den Dateibaum.
+
 ### Mengengerüst (Schätzung)
 
 | Größe | Wert |
@@ -578,6 +606,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.5 | Lieferkette und Leser: Tesseract 5.5.5 ohne Neuerkennen des Bestands, Prüfsummen und fester Stand der Sprachdaten, `bibliotheken/` von der Dropbox ausgenommen, zip 9, quick-xml 0.42, toml 1, Grenzen für die Leser mit Hinweis „Text gekürzt“. Filter „Sonstige“ mit eigenem Scrollen und Suchfeld. Klasse „ignoriert“ entfallen, versteckte Dateien übergangen | Sicherheit, Korrekturen in Stufe 3 |
 | v0.1.6 | rusqlite 0.43 mit SQLCipher 4.20.0 und SQLite 3.54.1, am produktiven Register mit Sicherung geprüft. Gebautes Programm ohne Projektordner: Orte zur Laufzeit zentral in `orte.rs`, PDFium und Sprachdaten als Ressourcen im Paket | Sicherheit, Grundsatz 7 |
 | v0.1.7 | `main.rs` in Module geteilt, Logik der Befehle im Kernmodul `anwendung/` mit Tests, Fehler als Codes in Lesern und Oberfläche, TypeScript-Vertrag aus Rust (tauri-specta), erste Tests der Oberfläche mit Vitest. Fehler: OCR hing nach Absturz des letzten Erkenner-Fadens | Qualität, Abschluss des Plans aus dem Code-Review |
+| v0.1.8 | Dateibaum auf 8 Fäden (4 statt 18 s), „Verarbeiten“ mit dem Durchlauf der Prüfung statt neuem Einlesen, Dauer der Prüfung nach Dateibaum und Register. Suche nach genauem Ausdruck in Anführungszeichen, „Suchen in“ mit nur Dateiname und genauem Dateinamen. Datenbank-Symbol scrollbar | Tempo, Suche |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -597,13 +626,14 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
 | `regeln.toml` und `textebene.log` verschlüsseln? | bei Bedarf |
-| Verarbeiten ohne erneutes Einlesen des Dateibaums, schnellere Prüfung des Dateibaums, Datenbank-Symbol scrollbar, Suche nach genauem Ausdruck in Anführungszeichen | v0.1.x |
 | Prüfungen des Code-Reviews verifizieren, neuer Prüfbericht mit Einschätzung der Güte | Ende von v0.1.x |
 | Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
-| Echte Vorschau für HTML (Bild der ersten Bildschirmseite über WebKit, ohne Netz) und Suche nur im Dateinamen, wahlweise genau | Ende von v0.1.x |
+| Echte Vorschau für HTML (Bild der ersten Bildschirmseite über WebKit, ohne Netz) | Ende von v0.1.x |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
 | Antwortzeiten der Suche im ganzen Archiv | Stufe 6 |
+| Änderungsprotokoll von macOS (FSEvents) für die Prüfung, mit vollem Lauf als Rückfall. Nach v0.1.8 nicht nötig | v0.2.x, bei Bedarf |
+| Abdeckung der Funktionen in `registerwerk-ocr` (91,3 %) anheben | demnächst |
 | Vergrößern über 100 %: Original bei Bedarf hoch aufgelöst rendern | später |
 | Verhalten eines europäischen Cloud-Anbieters bei der Replikation des Registers | vor einem Anbieterwechsel |
 | Lösung für mobile Geräte | gesondert |
@@ -715,6 +745,10 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Sprache der Fehlermeldungen | deutsch, entschieden wird nach dem Code (v0.1.7) | Anwendung und Dokumentation sind deutsch (Kim) |
 | TypeScript-Vertrag | aus Rust erzeugt mit tauri-specta, Vorabversionen fest (v0.1.7) | sauberste Lösung mit einer Quelle für die Typen, nur beim Bau gebraucht. Aufwand ist nachrangig (Kim) |
 | Tests der Oberfläche | Vitest, zuerst nur reine Funktionen, Komponenten in v0.2.x (v0.1.7) | übersetzt TypeScript wie der Bau, geringstes Risiko für Abweichungen zwischen Test und App (Kim) |
+| Tempo der Prüfung | Dateibaum auf 8 Fäden, kein selektives Lesen nach Ordnerdatum, kein FSEvents (v0.1.8) | gemessen 4,5-mal schneller bei gleichem Ergebnis. Das Ordnerdatum übersieht überschriebene Dateien und den Wechsel auf „nur online“ still |
+| Grundlage von „Verarbeiten“ | Durchlauf der Prüfung, Dateien des Deltas einzeln nachgesehen, bei geändertem Stand neu lesen (v0.1.8) | verarbeitet wird, was Kim gesehen und bestätigt hat. Seit der Prüfung Verschwundenes bleibt unberührt, statt ungesehen entfernt zu werden (Kim) |
+| Genauer Ausdruck | Anführungszeichen wie bei Google, Teilwort am Rand, ohne ähnliche Wörter (v0.1.8) | Kim. Passt zur Suche nach Teilwörtern und zum kompakten Index, der Suchindex bleibt |
+| Suche im Dateinamen | Auswahl „Suchen in“: Name und Inhalt, nur Dateiname, genauer Dateiname mit oder ohne Endung (v0.1.8) | eine Auswahl statt Schalter, die sich widersprechen können. Den Typ grenzt der Filter ein |
 | Versionsplan | v0.1.x bis zum ersten fertigen Stand (eigener Betrieb als App, GitHub, Webseite), spätere Erweiterungen in v0.2.x (v0.1.7) | Kim |
 
 ## 17. Verworfene Alternativen
@@ -761,6 +795,11 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Bestand nach dem Tesseract-Update neu erkennen | rund 43.000 Seiten für keinen messbaren Gewinn (Kim, v0.1.5) |
 | Klasse „ignoriert“ für Quelltext und Programme in der Stufe Voll | Programme ließen sich nicht über den Namen finden (Kim, v0.1.5) |
 | Inhalt von gdoc und gsheet über die Schnittstelle von Google oder die Miniatur der Google-Drive-App | Bindung an einen Anbieter, nur mit Anmeldung und Netz. Die Miniatur ist ein kleines Bild ohne Text (v0.1.5) |
+| Prüfung nur der Ordner, deren Änderungsdatum sich geändert hat | ein Ordnerdatum ändert sich nicht, wenn eine Datei darin überschrieben oder auf "nur online" gestellt wird. Änderungen würden still übersehen (v0.1.8) |
+| Große Ordner mit „Nur Namen“ seltener prüfen | das Register wäre dort nicht aktuell (v0.1.8) |
+| Sammelabfrage je Ordner (`getattrlistbulk`) für die Prüfung | eigener Systemcode nur für macOS, nach der Messung mit 8 Fäden nicht nötig (v0.1.8) |
+| „Verarbeiten“ liest den Dateibaum neu | kostete Zeit und entfernte auch Dateien, die erst nach der Prüfung verschwunden waren und in keiner Liste standen (v0.1.8) |
+| Zwei Schalter „nur Dateiname“ und „genau“ | widersprüchliche Kombinationen möglich, eine Auswahl „Suchen in“ ist klarer (v0.1.8) |
 
 ## 18. Werkzeuge
 
@@ -769,7 +808,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 - `dropbox_ausschluss.sh`: nimmt die Build-Ordner des Projekts und seit v0.1.5 `bibliotheken/` von der Synchronisation des Cloud-Ordners aus. Einmal je Gerät auszuführen. Ein schon abgeglichener Ordner wird dabei aus der Cloud und von den anderen Geräten entfernt
 - `pdfium_holen.sh`: lädt die PDFium-Bibliothek samt Lizenztexten nach `bibliotheken/pdfium/`. Einmal je Gerät auszuführen. Seit v0.1.4 mit Prüfung der SHA-256-Prüfsumme, die Bibliothek wird ersetzt statt überschrieben (sonst beendet macOS jeden Prozess, der sie lädt)
 - `tesseract_holen.sh`: lädt Quelltext von Tesseract und Leptonica sowie die Sprachdaten `standard` nach `bibliotheken/tesseract/`. Einmal je Gerät auszuführen. Seit v0.1.5 mit fester SHA-256-Prüfsumme je Datei und Sprachdaten von einem festen Commit, bei Abweichung bricht es ab, bevor es etwas ablegt. Mit `--best` zusätzlich `tessdata_best` für Vergleiche. Der Quelltext muss liegen bleiben, cargo braucht ihn für jeden neuen Bau
-- `pdf_pruefen`: liest PDFs mit dem Kern, ohne das Register anzufassen. Mit `--suche` baut es den Suchindex in einer Kopie des Registers unter `target/suche_messung/` auf und misst Größe und Antwortzeiten, mit `--anfrage "…"` sucht es in dieser Kopie. Für Prüfungen nach einem PDFium-Update, auf einem neuen Gerät oder bei einzelnen Problemdateien. Mit `--vorschau N` ein Tempotest der Vorschauen, mit `--render N` unkomprimierte Seiten als Vorlage für Encoder-Vergleiche, mit `--ocr N` eine Messung der OCR mit den vorhandenen Sätzen der Sprachdaten, mit `--textebene N` eine Probe der Textebene an Kopien, mit `--aufteilen <Ordner>` eine Probe des Aufteilens der Scheiben an einer Kopie des Registers unter `target/aufteilen_probe/` samt Vergleich jeder Vorschau (v0.0.8). `--suche` und `--aufteilen` arbeiten seit v0.1.0 nur mit einem unverschlüsselten Register. Die Ausgaben enthalten Dokumentinhalte und landen in `target/`
+- `pdf_pruefen`: liest PDFs mit dem Kern, ohne das Register anzufassen. Mit `--suche` baut es den Suchindex in einer Kopie des Registers unter `target/suche_messung/` auf und misst Größe und Antwortzeiten, mit `--anfrage "…"` sucht es in dieser Kopie. Für Prüfungen nach einem PDFium-Update, auf einem neuen Gerät oder bei einzelnen Problemdateien. Mit `--vorschau N` ein Tempotest der Vorschauen, mit `--render N` unkomprimierte Seiten als Vorlage für Encoder-Vergleiche, mit `--ocr N` eine Messung der OCR mit den vorhandenen Sätzen der Sprachdaten, mit `--textebene N` eine Probe der Textebene an Kopien, mit `--aufteilen <Ordner>` eine Probe des Aufteilens der Scheiben an einer Kopie des Registers unter `target/aufteilen_probe/` samt Vergleich jeder Vorschau (v0.0.8). `--suche` und `--aufteilen` arbeiten seit v0.1.0 nur mit einem unverschlüsselten Register. Mit `--dateibaum` (v0.1.8) misst es die Prüfung des Dateibaums nach Teilen und Fäden, ohne das Register anzufassen, mit `config.local.toml` im Arbeitsverzeichnis. Die Ausgaben enthalten Dokumentinhalte und landen in `target/`
 - `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Seit v0.1.7 mit eigenen Zeilen für die Tests der Hülle (ohne Messung) und der Oberfläche (Vitest, mit Abdeckung unter derselben Grenze). Ausgaben in `target/pruefen/`
 - `testpdf_erzeugen.py` (v0.1.2): erzeugt die Test-PDF unter `crates/registerwerk-core/tests/daten/`
 - `onlineonly` (fremd, MIT, über Homebrew): stellt Dateien der klassischen Dropbox auf "nur online". Registerwerk ruft es im Delta-Lauf auf, wenn es installiert ist

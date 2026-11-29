@@ -2,7 +2,16 @@
 // wird, geht an `verarbeiten` und entscheidet über Aufnehmen und Entfernen.
 import { describe, expect, it } from "vitest";
 import type { DeltaAntwort, DeltaDatei, OrdnerZahl } from "../api";
-import { ENTFERNEN_FRAGEN_AB, etwasGewaehlt, gewaehlt, haken, nachfragen, umschalten } from "./auswahl";
+import {
+  ENTFERNEN_FRAGEN_AB,
+  etwasGewaehlt,
+  gewaehlt,
+  grundlage,
+  haken,
+  nachfragen,
+  pruefdauer,
+  umschalten,
+} from "./auswahl";
 
 const ordner = (pfad: string, dateien: number, nur_online = 0, entfernen = 0): OrdnerZahl => ({
   pfad,
@@ -152,5 +161,23 @@ describe("Haken eines Ordners", () => {
       teils: false,
       gesperrt: true,
     });
+  });
+});
+
+describe("Prüfung und Verarbeiten (v0.1.8)", () => {
+  it("teilt die Dauer der Prüfung auf", () => {
+    expect(pruefdauer({ dateibaum_ms: 4000, dauer_ms: 300 })).toBe("in 4,3 s (Dateibaum 4 s, Register 300 ms)");
+  });
+
+  it("nennt die Grundlage von „Verarbeiten“", () => {
+    expect(grundlage({ mit_pruefung: true, unberuehrt: 0, abgebrochen: false })).toBeNull();
+    expect(grundlage({ mit_pruefung: true, unberuehrt: 1, abgebrochen: false })).toBe(
+      "Eine Datei hat sich seit der Prüfung verändert und blieb diesmal unberührt. Die nächste Prüfung zeigt sie wieder.",
+    );
+    expect(grundlage({ mit_pruefung: true, unberuehrt: 1200, abgebrochen: false })).toBe(
+      "1.200 Dateien haben sich seit der Prüfung verändert und blieben diesmal unberührt. Die nächste Prüfung zeigt sie wieder.",
+    );
+    expect(grundlage({ mit_pruefung: false, unberuehrt: 0, abgebrochen: false })).toMatch(/neu gelesen/);
+    expect(grundlage({ mit_pruefung: false, unberuehrt: 0, abgebrochen: true })).toBeNull();
   });
 });

@@ -101,7 +101,10 @@ enum Modus {
 #[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct LaufErgebnis {
     pub lauf: i64,
+    /// Dauer des Abgleichs im Register, ohne den Dateibaum.
     pub dauer_ms: u64,
+    /// Dauer des Durchlaufs durch den Dateibaum (v0.1.8).
+    pub dateibaum_ms: u64,
     /// Dateien, die der Durchlauf gesehen hat.
     pub gesehen: u64,
     pub neu: u64,
@@ -948,6 +951,7 @@ impl Register {
         let mut e = LaufErgebnis {
             lauf,
             gesehen: durchlauf.dateien.len() as u64,
+            dateibaum_ms: durchlauf.dauer_ms,
             nicht_lesbar: durchlauf.nicht_lesbar.len() as u64,
             fehlende_verzeichnisse: durchlauf.fehlende_verzeichnisse.clone(),
             uebergangene_ordner: durchlauf.uebergangene_ordner,

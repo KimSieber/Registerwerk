@@ -9,6 +9,7 @@
 // ihm auf.
 
 import type { DeltaAntwort, DeltaDatei, OrdnerZahl } from "../api";
+import { alsDauer, alsZahl } from "../format";
 
 /** Ab so vielen zu entfernenden Einträgen fragt die Oberfläche einmal nach (v0.1.1). */
 export const ENTFERNEN_FRAGEN_AB = 100;
@@ -111,4 +112,26 @@ export function haken(o: OrdnerZahl, aus: ReadonlySet<string>, vorfahrAus: boole
       (s.ohneOnline && o.nur_online > 0) ||
       (s.ohneEntfernen && o.entfernen > 0));
   return { nurName, an: gewaehlt && !nichtsWahlbar, teils, gesperrt: vorfahrAus || nichtsWahlbar };
+}
+
+/**
+ * Dauer einer Prüfung, aufgeteilt in Dateibaum und Abgleich im Register (v0.1.8). So ist zu
+ * sehen, wo die Zeit hingeht.
+ */
+export function pruefdauer(lauf: { dauer_ms: number; dateibaum_ms: number }): string {
+  return `in ${alsDauer(lauf.dateibaum_ms + lauf.dauer_ms)} (Dateibaum ${alsDauer(lauf.dateibaum_ms)}, Register ${alsDauer(lauf.dauer_ms)})`;
+}
+
+/**
+ * Hinweis nach „Verarbeiten“ zur Grundlage des Laufs (v0.1.8): Verarbeitet wird, was die Prüfung
+ * gezeigt hat. Was sich seither geändert hat, bleibt unberührt. Galt die Prüfung nicht mehr, wurde
+ * der Dateibaum neu gelesen. Ohne Besonderheit: null.
+ */
+export function grundlage(e: { mit_pruefung: boolean; unberuehrt: number; abgebrochen: boolean }): string | null {
+  if (!e.mit_pruefung) {
+    return e.abgebrochen ? null : "Der Dateibaum wurde neu gelesen, weil sich seit der Prüfung etwas geändert hatte.";
+  }
+  if (e.unberuehrt === 0) return null;
+  const n = e.unberuehrt === 1 ? "Eine Datei hat" : `${alsZahl(e.unberuehrt)} Dateien haben`;
+  return `${n} sich seit der Prüfung verändert und ${e.unberuehrt === 1 ? "blieb" : "blieben"} diesmal unberührt. Die nächste Prüfung zeigt sie wieder.`;
 }

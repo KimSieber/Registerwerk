@@ -8,13 +8,15 @@
 //! werden. Ordner fremder Bibliotheken in Entwicklungsprojekten werden
 //! übergangen.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::time::UNIX_EPOCH;
 
 use unicode_normalization::UnicodeNormalization;
 
 use crate::formate::{self, Klasse};
+use crate::anwendung::ohne_gift;
 use crate::regeln::{Regeln, Stufe};
 use crate::Konfiguration;
 
@@ -138,7 +140,7 @@ pub fn lokale_groesse(pfad: &Path, meta: &std::fs::Metadata) -> u64 {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Durchlauf {
     pub dateien: Vec<DateiEintrag>,
     /// Name des Geräts, das gelesen hat (`Konfiguration::geraet`).
@@ -163,6 +165,9 @@ pub struct Durchlauf {
     pub nicht_lesbar: Vec<String>,
     /// Übergangene Ordner fremder Bibliotheken.
     pub uebergangene_ordner: u64,
+    /// Dauer des Durchlaufs (v0.1.8). Der Abgleich im Register misst sich
+    /// selbst ([`crate::register::LaufErgebnis::dauer_ms`]).
+    pub dauer_ms: u64,
 }
 
 /// Vereinheitlicht einen relativen Pfad: `/` als Trenner, keine führenden oder
@@ -207,38 +212,112 @@ pub fn endung_von(name: &str) -> String {
     }
 }
 
-/// Was der Lauf durch einen Ordner findet.
-enum Fund<'a> {
+/// So viele Fäden lesen den Dateibaum (v0.1.8). Gemessen am 29.11.2026 auf
+/// Kims Notebook mit 345.000 Dateien in 27.000 Ordnern: ein Faden 17,9 s,
+/// 4 Fäden 5,1 s, 8 Fäden 4,0 s, 16 Fäden 4,0 s. Die Zeit geht in die
+/// Metadaten und das Kennzeichen der Dropbox, beide warten auf das
+/// Dateisystem und lassen sich verteilen.
+pub const FAEDEN: usize = 8;
+
+enum Fund {
     /// Ein Ordner wird betreten.
-    Ordner(&'a Path),
-    Datei { pfad: &'a Path, meta: std::fs::Metadata },
+    Ordner(PathBuf),
+    /// Eine Datei mit ihren Metadaten. `nur_online` ([`platzhalter`]) wird
+    /// schon im lesenden Faden bestimmt, weil das Kennzeichen der Dropbox
+    /// einen eigenen Zugriff auf das Dateisystem kostet.
+    Datei { pfad: PathBuf, meta: std::fs::Metadata, nur_online: bool },
     /// Ordner fremder Bibliotheken, nicht betreten.
-    Bibliothek(&'a Path),
+    Bibliothek(PathBuf),
     NichtLesbar(String),
 }
 
 /// Läuft durch `ordner` und alle Unterordner. Liest nur Verzeichnisse und
 /// Metadaten. Verknüpfungen wird nicht gefolgt. `eigene_regel` nennt
 /// Unterordner, an denen der Lauf endet, weil für sie eine eigene Regel gilt.
+///
+/// Seit v0.1.8 lesen [`FAEDEN`] Fäden die Ordner aus einer gemeinsamen
+/// Schlange. `fund` läuft nur im aufrufenden Faden. Die Reihenfolge der Funde
+/// ist dabei nicht fest, der Aufrufer sortiert, wo es darauf ankommt.
 fn baum_lesen(
     ordner: &Path,
-    eigene_regel: &dyn Fn(&Path) -> bool,
+    eigene_regel: &(dyn Fn(&Path) -> bool + Sync),
     fund: &mut dyn FnMut(Fund),
     abbrechen: &AtomicBool,
 ) {
-    if abbrechen.load(Ordering::Relaxed) {
-        return;
+    struct Schlange {
+        offen: Vec<PathBuf>,
+        /// Fäden, die gerade einen Ordner lesen
+        aktiv: usize,
     }
+    let schlange = Mutex::new(Schlange { offen: vec![ordner.to_path_buf()], aktiv: 0 });
+    let signal = Condvar::new();
+    let (sender, empfang) = std::sync::mpsc::channel::<Vec<Fund>>();
+    std::thread::scope(|s| {
+        for _ in 0..FAEDEN {
+            let sender = sender.clone();
+            let (schlange, signal) = (&schlange, &signal);
+            s.spawn(move || loop {
+                let naechster = {
+                    let mut q = ohne_gift(schlange.lock());
+                    loop {
+                        if let Some(o) = q.offen.pop() {
+                            q.aktiv += 1;
+                            break Some(o);
+                        }
+                        if q.aktiv == 0 {
+                            break None;
+                        }
+                        q = match signal.wait(q) {
+                            Ok(q) => q,
+                            Err(gift) => gift.into_inner(),
+                        };
+                    }
+                };
+                let Some(naechster) = naechster else {
+                    signal.notify_all();
+                    return;
+                };
+                // Angehalten: die Schlange nur noch leeren
+                let (funde, unter) = if abbrechen.load(Ordering::Relaxed) {
+                    (Vec::new(), Vec::new())
+                } else {
+                    ordner_lesen(&naechster, eigene_regel)
+                };
+                let _ = sender.send(funde);
+                let mut q = ohne_gift(schlange.lock());
+                q.offen.extend(unter);
+                q.aktiv -= 1;
+                drop(q);
+                signal.notify_all();
+            });
+        }
+        drop(sender);
+        for funde in empfang {
+            for f in funde {
+                fund(f);
+            }
+        }
+    });
+}
+
+/// Liest einen einzelnen Ordner: die Funde darin und die Unterordner, die
+/// noch zu lesen sind.
+fn ordner_lesen(ordner: &Path, eigene_regel: &(dyn Fn(&Path) -> bool + Sync)) -> (Vec<Fund>, Vec<PathBuf>) {
+    let mut funde = Vec::new();
+    let mut unter = Vec::new();
     let eintraege = match std::fs::read_dir(ordner) {
         Ok(e) => e,
-        Err(_) => return fund(Fund::NichtLesbar(ordner.display().to_string())),
+        Err(_) => {
+            funde.push(Fund::NichtLesbar(ordner.display().to_string()));
+            return (funde, unter);
+        }
     };
-    fund(Fund::Ordner(ordner));
+    funde.push(Fund::Ordner(ordner.to_path_buf()));
     for eintrag in eintraege {
         let eintrag = match eintrag {
             Ok(e) => e,
             Err(_) => {
-                fund(Fund::NichtLesbar(ordner.display().to_string()));
+                funde.push(Fund::NichtLesbar(ordner.display().to_string()));
                 continue;
             }
         };
@@ -249,7 +328,7 @@ fn baum_lesen(
         }
         let pfad = eintrag.path();
         let Ok(typ) = eintrag.file_type() else {
-            fund(Fund::NichtLesbar(pfad.display().to_string()));
+            funde.push(Fund::NichtLesbar(pfad.display().to_string()));
             continue;
         };
         if typ.is_dir() {
@@ -257,21 +336,25 @@ fn baum_lesen(
                 continue;
             }
             if ist_bibliothek(&name, ordner) {
-                fund(Fund::Bibliothek(&pfad));
+                funde.push(Fund::Bibliothek(pfad));
                 continue;
             }
-            baum_lesen(&pfad, eigene_regel, fund, abbrechen);
+            unter.push(pfad);
         } else if typ.is_file() {
             // Versteckte Dateien (v0.1.5)
             if name.starts_with('.') {
                 continue;
             }
             match eintrag.metadata() {
-                Ok(meta) => fund(Fund::Datei { pfad: &pfad, meta }),
-                Err(_) => fund(Fund::NichtLesbar(pfad.display().to_string())),
+                Ok(meta) => {
+                    let nur_online = platzhalter(&pfad, &meta);
+                    funde.push(Fund::Datei { pfad, meta, nur_online });
+                }
+                Err(_) => funde.push(Fund::NichtLesbar(pfad.display().to_string())),
             }
         }
     }
+    (funde, unter)
 }
 
 /// Pfad unterhalb von `wurzel`, vereinheitlicht. Leer für die Wurzel selbst.
@@ -285,7 +368,7 @@ fn im_register(wurzel: &Path, verzeichnis: &str, pfad: &Path) -> Option<String> 
     Some(if rest.is_empty() { verzeichnis.to_string() } else { format!("{verzeichnis}/{rest}") })
 }
 
-fn geaendert_von(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn geaendert_von(meta: &std::fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .map(|zeit| match zeit.duration_since(UNIX_EPOCH) {
@@ -305,6 +388,7 @@ pub fn durchlaufen(konfig: &Konfiguration, regeln: &Regeln) -> Durchlauf {
 /// Angehalten gibt es kein Ergebnis: Ein halber Durchlauf würde fehlende
 /// Dateien vortäuschen.
 pub fn durchlaufen_abbrechbar(konfig: &Konfiguration, regeln: &Regeln, abbrechen: &AtomicBool) -> Option<Durchlauf> {
+    let start = std::time::Instant::now();
     let mut ergebnis = Durchlauf { regeln: regeln.clone(), geraet: konfig.geraet.clone(), ..Default::default() };
     for (verzeichnis, stufe) in regeln.wurzeln() {
         if abbrechen.load(Ordering::Relaxed) {
@@ -328,16 +412,14 @@ pub fn durchlaufen_abbrechbar(konfig: &Konfiguration, regeln: &Regeln, abbrechen
                 Fund::NichtLesbar(pfad) => ergebnis.nicht_lesbar.push(pfad),
                 Fund::Bibliothek(_) => ergebnis.uebergangene_ordner += 1,
                 Fund::Ordner(pfad) => {
-                    if let Some(ordner) = im_register(&wurzel, verzeichnis, pfad) {
+                    if let Some(ordner) = im_register(&wurzel, verzeichnis, &pfad) {
                         ergebnis.ordner.insert(ordner);
                     }
                 }
-                Fund::Datei { pfad, meta } => {
-                    let fund_pfad = pfad;
-                    let Some(pfad) = im_register(&wurzel, verzeichnis, pfad) else { return };
+                Fund::Datei { pfad, meta, nur_online } => {
+                    let Some(pfad) = im_register(&wurzel, verzeichnis, &pfad) else { return };
                     let name = pfad.rsplit('/').next().unwrap_or_default().to_string();
                     let endung = endung_von(&name);
-                    let nur_online = platzhalter(fund_pfad, &meta);
                     ergebnis.dateien.push(DateiEintrag {
                         pfad,
                         name,
@@ -363,6 +445,10 @@ pub fn durchlaufen_abbrechbar(konfig: &Konfiguration, regeln: &Regeln, abbrechen
             ergebnis.unvollstaendige_verzeichnisse.push(verzeichnis.to_string());
         }
     }
+    // Die Fäden liefern in wechselnder Reihenfolge (v0.1.8)
+    ergebnis.dateien.sort_by(|a, b| a.pfad.cmp(&b.pfad));
+    ergebnis.nicht_lesbar.sort();
+    ergebnis.dauer_ms = start.elapsed().as_millis() as u64;
     Some(ergebnis)
 }
 
@@ -435,14 +521,12 @@ pub fn ordner_pruefen(konfig: &Konfiguration, ordner: &str, abbrechen: &AtomicBo
             Fund::Ordner(_) => {}
             Fund::Bibliothek(pfad) => {
                 p.bibliotheken_anzahl += 1;
-                if p.bibliotheken.len() < PRUEFUNG_BIBLIOTHEKEN {
-                    if let Some(r) = relativ(&wurzel, pfad) {
-                        p.bibliotheken.push(r);
-                    }
+                if let Some(r) = relativ(&wurzel, &pfad) {
+                    p.bibliotheken.push(r);
                 }
             }
-            Fund::Datei { pfad, meta } => {
-                let Some(rel) = relativ(&wurzel, pfad) else { return };
+            Fund::Datei { pfad, meta, nur_online } => {
+                let Some(rel) = relativ(&wurzel, &pfad) else { return };
                 let (oben, name) = match rel.split_once('/') {
                     Some((oben, rest)) => (oben, rest.rsplit('/').next().unwrap_or(rest)),
                     None => ("", rel.as_str()),
@@ -450,7 +534,7 @@ pub fn ordner_pruefen(konfig: &Konfiguration, ordner: &str, abbrechen: &AtomicBo
                 let endung = endung_von(name);
                 let klasse = formate::klasse(&endung);
                 let bytes = meta.len();
-                let online = platzhalter(pfad, &meta) as u64;
+                let online = nur_online as u64;
                 p.dateien += 1;
                 p.bytes += bytes;
                 p.nur_online += online;
@@ -484,7 +568,9 @@ pub fn ordner_pruefen(konfig: &Konfiguration, ordner: &str, abbrechen: &AtomicBo
     p.unterordner.sort_by(|a, b| {
         (b.gelesen + b.nur_name).cmp(&(a.gelesen + a.nur_name)).then_with(|| a.name.cmp(&b.name))
     });
+    // Die Fäden liefern in wechselnder Reihenfolge: erst sortieren, dann kürzen
     p.bibliotheken.sort();
+    p.bibliotheken.truncate(PRUEFUNG_BIBLIOTHEKEN);
     p.dauer_ms = start.elapsed().as_millis() as u64;
     Ok(p)
 }
@@ -614,6 +700,41 @@ mod tests {
         assert!(durchlaufen_abbrechbar(&konfig(tmp.path()), &regeln, &AtomicBool::new(true)).is_none());
         let d = durchlaufen_abbrechbar(&konfig(tmp.path()), &regeln, &AtomicBool::new(false)).unwrap();
         assert_eq!(d.dateien.len(), 1);
+    }
+
+    /// Viele Ordner auf mehreren Fäden: vollständig, ohne Doppelte, sortiert (v0.1.8)
+    #[test]
+    fn liest_viele_ordner_auf_mehreren_faeden() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut erwartet = Vec::new();
+        for a in 0..12 {
+            for b in 0..6 {
+                for f in 0..5 {
+                    let pfad = format!("Archiv/o{a:02}/u{b}/d{f}.txt");
+                    let ziel = tmp.path().join(&pfad);
+                    fs::create_dir_all(ziel.parent().unwrap()).unwrap();
+                    fs::write(&ziel, b"x").unwrap();
+                    erwartet.push(format!("C/{pfad}"));
+                }
+            }
+        }
+        erwartet.sort();
+        let regeln = Regeln::voll(&["C/Archiv"]);
+        for _ in 0..3 {
+            let d = durchlaufen(&konfig(tmp.path()), &regeln);
+            let pfade: Vec<&str> = d.dateien.iter().map(|e| e.pfad.as_str()).collect();
+            assert_eq!(pfade, erwartet, "in fester Reihenfolge");
+            assert_eq!(d.ordner.len(), 2 + 12 + 12 * 6);
+            assert!(d.nicht_lesbar.is_empty());
+            assert_eq!(d.gelesene_verzeichnisse, ["C/Archiv"]);
+        }
+        // Angehalten während des Laufs: Alle Fäden enden. Angehalten vor dem
+        // Lauf: Es wird kein Ordner gelesen.
+        let abbrechen = AtomicBool::new(false);
+        baum_lesen(&tmp.path().join("Archiv"), &|_| false, &mut |_| abbrechen.store(true, Ordering::Relaxed), &abbrechen);
+        let mut n = 0;
+        baum_lesen(&tmp.path().join("Archiv"), &|_| false, &mut |_| n += 1, &abbrechen);
+        assert_eq!(n, 0);
     }
 
     #[test]

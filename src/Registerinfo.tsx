@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   commands,
   AufteilErgebnis,
@@ -12,6 +12,7 @@ import { alsDauer, alsGroesse, alsZahl, alsZeitpunkt } from "./format";
 import Verschluesselung from "./Verschluesselung";
 import { useTaetigkeit } from "./taetigkeit";
 import { fehlertext } from "./fehler";
+import { feldhoehe } from "./fenster";
 
 /**
  * Datenbank-Symbol rechts oben (v0.0.7), wie in Bilderwerk: zeigt, wo das Register liegt und wie groß
@@ -64,6 +65,19 @@ export default function Registerinfo() {
       window.removeEventListener("keydown", taste);
     };
   }, [offen, laden, teilt, verschluesselt]);
+
+  // Das Feld reicht höchstens bis zum unteren Fensterrand und scrollt darin (v0.1.8)
+  const dialog = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!offen) return;
+    const anpassen = () => {
+      const d = dialog.current;
+      if (d) d.style.maxHeight = `${feldhoehe(window.innerHeight, d.getBoundingClientRect().top)}px`;
+    };
+    anpassen();
+    window.addEventListener("resize", anpassen);
+    return () => window.removeEventListener("resize", anpassen);
+  }, [offen]);
 
   const aufteilen = async () => {
     setTeilt(true);
@@ -122,7 +136,7 @@ export default function Registerinfo() {
         {info && <span>{alsZahl(info.dateien)}</span>}
       </button>
       {offen && (
-        <div className="registerinfo__feld" role="dialog" aria-label="Register-Datenbank">
+        <div className="registerinfo__feld" role="dialog" aria-label="Register-Datenbank" ref={dialog}>
           <h3>Register</h3>
           {fehler && <p className="achtung">{fehler}</p>}
           {info && (

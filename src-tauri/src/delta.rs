@@ -64,11 +64,17 @@ pub(crate) async fn delta_pruefen(app: AppHandle) -> Antwort<DeltaAntwort> {
         let regeln = regeln_laden(&konfig, &ordner)?;
         let mut register = Register::oeffnen_lesend(&ordner).map_err(Fehlermeldung::from)?;
         let start = Instant::now();
-        let delta =
-            registerwerk_core::delta_pruefen_abbrechbar(&konfig, &regeln, &mut register, belegung.pruefung_abbrechen())
-                .map_err(Fehlermeldung::from)?;
-        eprintln!("Prüfung: {} ms{}", start.elapsed().as_millis(), if delta.is_none() { ", angehalten" } else { "" });
-        let delta = delta.ok_or(Fehler::PruefungAngehalten)?;
+        let stand = registerwerk_core::pruefstand::pruefen(
+            &konfig,
+            &regeln,
+            &mut register,
+            &ordner,
+            belegung.pruefung_abbrechen(),
+        )
+        .map_err(Fehlermeldung::from)?;
+        eprintln!("Prüfung: {} ms{}", start.elapsed().as_millis(), if stand.is_none() { ", angehalten" } else { "" });
+        let stand = stand.ok_or(Fehler::PruefungAngehalten)?;
+        let delta = &stand.delta;
         let antwort = DeltaAntwort {
             lauf: delta.lauf.clone(),
             uebersicht: delta.uebersicht(),
@@ -78,8 +84,8 @@ pub(crate) async fn delta_pruefen(app: AppHandle) -> Antwort<DeltaAntwort> {
                 .map(|d| d.as_secs())
                 .unwrap_or(0),
         };
-        if let Ok(mut stand) = app2.state::<DeltaStand>().0.lock() {
-            *stand = Some(delta);
+        if let Ok(mut letzte) = app2.state::<DeltaStand>().0.lock() {
+            *letzte = Some(std::sync::Arc::new(stand));
         }
         Ok(antwort)
     })
@@ -101,7 +107,7 @@ pub(crate) async fn pruefung_anhalten(app: AppHandle) -> Antwort<()> {
 #[tauri::command]
 #[specta::specta]
 pub(crate) fn delta_dateien(zustand: State<'_, DeltaStand>, ordner: String) -> Vec<DeltaDatei> {
-    zustand.0.lock().ok().and_then(|d| d.as_ref().map(|d| d.dateien_in(&ordner))).unwrap_or_default()
+    zustand.0.lock().ok().and_then(|d| d.as_ref().map(|d| d.delta.dateien_in(&ordner))).unwrap_or_default()
 }
 
 /// Dateien der letzten Deltaprüfung nach Art, wahlweise nur in `ordner`
@@ -117,7 +123,7 @@ pub(crate) fn delta_liste(
         .0
         .lock()
         .ok()
-        .and_then(|d| d.as_ref().map(|d| d.liste(filter, ordner.as_deref())))
+        .and_then(|d| d.as_ref().map(|d| d.delta.liste(filter, ordner.as_deref())))
         .unwrap_or_default()
 }
 
@@ -137,8 +143,12 @@ pub(crate) async fn verarbeiten(
     let ordner = register_ordner(&app, &konfig)?;
     let pdfium = pdfium_noetig(&app)?;
     let tessdata = tessdata_noetig(&app)?;
+    let letzte = app.state::<DeltaStand>().0.lock().ok().and_then(|s| s.clone());
     vorgang(&app, move |belegung| {
         let regeln = regeln_laden(&konfig, &ordner)?;
+        // Die letzte Prüfung, wenn sie noch gilt (v0.1.8). Geprüft, bevor das
+        // Register zum Schreiben geöffnet wird.
+        let pruefung = letzte.filter(|p| p.gilt(&konfig, &regeln, &ordner));
         let mut register = Register::oeffnen(&ordner).map_err(Fehlermeldung::from)?;
         let mut drossel = Drossel::default();
         let mut schritt = None;
@@ -151,6 +161,7 @@ pub(crate) async fn verarbeiten(
             &ausgeschlossen,
             ohne_online,
             entfernen,
+            pruefung.as_deref(),
             |m| {
                 // Jeder Schrittwechsel und jedes Ende wird gemeldet
                 if drossel.durchlassen(schritt != Some(m.schritt) || m.erledigt == m.gesamt) {

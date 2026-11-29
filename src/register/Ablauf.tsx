@@ -231,7 +231,7 @@ export default function Ablauf({
               {prueft
                 ? "Prüft den Dateibaum …"
                 : delta
-                  ? `Geprüft ${alsZeitpunkt(delta.geprueft)}. Es wurde nichts geändert.`
+                  ? `Geprüft ${alsZeitpunkt(delta.geprueft)} ${auswahl.pruefdauer(delta.lauf)}. Es wurde nichts geändert.`
                   : "Noch nicht geprüft."}
             </p>
           </div>
@@ -973,6 +973,7 @@ function ErgebnisZeile({ e }: { e: AblaufErgebnis }) {
         {e.abgebrochen ? "Angehalten" : "Fertig"} nach {alsDauer(e.dauer_ms)}: {alsZahl(e.ausgewaehlt)} Dateien
         verarbeitet.
       </p>
+      {auswahl.grundlage(e) && <p className="unterzeile">{auswahl.grundlage(e)}</p>}
       {e.laden.nicht_geladen_anzahl > 0 && (
         <details>
           <summary className="achtung">
