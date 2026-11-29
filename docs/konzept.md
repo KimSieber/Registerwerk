@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.8). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.10). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -48,6 +48,7 @@ Registerwerk führt ein durchsuchbares Register über ein privates Dokumentenarc
 - Delta-Lauf: Prüfung beim Öffnen, Auswahl im Ordnerbaum, Verarbeitung durch alle Schritte, Laden von "nur online"-Dateien und Zurückstellen auf "nur online" (seit v0.0.8). Verarbeitet wird, was die Prüfung gezeigt hat (seit v0.1.8)
 - Lesen, Suchen und Prüfen ändern das Register nicht. Geschrieben wird nur, wenn eine Datei neu, geändert oder entfernt ist (seit v0.0.9)
 - Verschlüsseltes Register mit einem Schlüssel, den Kim selbst erzeugt und verwahrt, je Gerät im Schlüsselbund (seit v0.1.0)
+- Open Source unter der MIT-Lizenz. Dialog „Über Registerwerk“ mit Lizenz, Lizenzhinweise aller Fremdbibliotheken im Paket (seit v0.1.9)
 - Entfernen aus dem Register als Schritt des Delta-Laufs, abwählbar (seit v0.1.1)
 - Jede Datei in einem Ordner mit Regel kommt wenigstens mit Namen ins Register, auch Quelltext, Programme und Unbekanntes. Versteckte Dateien mit Punkt am Anfang nicht (seit v0.1.5)
 - Grenzen für die Leser: Textdateien nur die ersten 8 MB mit Hinweis, Office- und iWork-Einträge und alte Office-Dateien bis 256 MB, eigene TIFF-Leser bis 150 Mio. Pixel (seit v0.1.5)
@@ -285,7 +286,7 @@ Gilt nur für Scans mit Seiten ohne Text (Abschnitt "Welche Seiten erkannt werde
 2. Das Programm prüft sie: gleiche Seitenzahl, Scanbilder unverändert, Text vorhanden, Datei lässt sich öffnen.
 3. Besteht sie die Prüfung, ersetzt sie das Original in einem Schritt. Besteht sie nicht, wird sie verworfen und das Original bleibt unberührt.
 4. Das Änderungsdatum der Datei wird auf den vorherigen Wert zurückgesetzt, weil die Sortierung darauf aufbauen kann.
-5. Ein Protokoll hält Pfad und Zeitpunkt jeder geänderten Datei fest.
+5. Das Register vermerkt je Datei, wann die Textebene geschrieben wurde. Bis v0.1.9 hielt zusätzlich die Datei `textebene.log` neben dem Register Pfad, Zeitpunkt, Seiten und Größe jeder geänderten Datei fest. Sie entfiel in v0.1.10, weil Register, PDF und Versionsverlauf der Cloud dasselbe zeigen.
 
 Als zusätzliches Netz ohne eigenes Volumen dient der Versionsverlauf des Cloud-Anbieters, solange er zur Verfügung steht.
 
@@ -295,7 +296,6 @@ Umgesetzt in v0.0.5:
 - Geschrieben wird als inkrementelle Änderung: Die Bytes des Originals bleiben unverändert, die Textebene wird angehängt. Die Scanbilder können sich nicht verändern.
 - Geprüft wird zusätzlich, dass die neue Fassung mit dem Original beginnt und dass die betroffenen Seiten gerendert genau gleich aussehen.
 - Danach führt das Register Größe und Änderungsdatum nach. Die Datei gilt nicht als geändert, Vorschauen und OCR bleiben gültig.
-- Das Protokoll `textebene.log` liegt neben dem Register. **Annahme**
 - Im Pilot: 148 PDFs mit 806 Seiten in 30 s, Zuwachs 4,4 KB je Seite. Änderungsdatum in Finder und Dropbox blieb erhalten, der Versionsverlauf der Dropbox legte eine neue Version mit dem Tag des Schreibens an.
 
 ## 8. Vorschauen
@@ -373,7 +373,7 @@ Die Replikation großer Dateien ist kein Engpass: Leitungen und Laufzeit reichen
 ### Ablage und Veröffentlichen
 
 - Der Ordner des Registers ist je Gerät wählbar (seit v0.0.7), über das Datenbank-Symbol der Anwendung. Ohne Angabe liegt es im Datenordner der Anwendung im Benutzerprofil. Der Ort steht in `docs/intern/umgebung.md`. Liegt im gewählten Ordner kein Register, legt „Neues Register dort anlegen“ die leere `register.db` sofort an (seit v0.1.3). Vorher entstand sie erst beim ersten Schreiben, und die nur lesende Prüfung konnte ein neues Register nie abgleichen.
-- Im Ordner liegen die Index-Datenbank `register.db`, die Scheiben, die Regeln `regeln.toml` und das Protokoll der Textebene. Verschoben wird der ganze Inhalt bei beendetem Programm, danach wird der neue Ordner gewählt.
+- Im Ordner liegen die Index-Datenbank `register.db`, die Scheiben, die Regeln `regeln.toml`. Ein `textebene.log` aus der Zeit bis v0.1.9 wird nicht mehr gebraucht und kann gelöscht werden. Verschoben wird der ganze Inhalt bei beendetem Programm, danach wird der neue Ordner gewählt.
 - Kim legt das Register direkt in den Cloud-Ordner, damit alle Geräte dasselbe sehen. Voraussetzungen: Das Programm ist nur auf einem Gerät geöffnet, und die Cloud hat vor dem Wechsel fertig abgeglichen. Seit v0.0.9 arbeitet SQLite im klassischen Journal (`DELETE`) statt im WAL-Journal. Lesen ändert damit keine Datei. Beim Schreiben entsteht kurz `register.db-journal`. Geschrieben wird nur, was sich ändert: kein Vermerk „zuletzt gesehen“ je Datei, keine Zeile je Durchlauf ohne Änderung, keine Zeitstempel je Ordner. Grund: Jede Änderung löst einen Upload der Dropbox aus, der andere Abgleiche behindert (Kim).
 - Die ursprünglich vorgesehene Arbeitskopie außerhalb des Cloud-Ordners mit Veröffentlichen des fertigen Standes ist damit zurückgestellt. Sie bleibt der Weg, falls der direkte Betrieb Konflikte erzeugt. **Annahme**
 - Eine Sperre mit Stand-Zähler soll festhalten, welches Gerät zuletzt geschrieben hat. Beim Start prüft das Programm, ob die lokale Kopie diesen Stand hat. Wenn nicht, öffnet es nur lesend und meldet das. **Annahme**, noch nicht gebaut. Das Register hält seit v0.0.7 je Durchlauf das Gerät fest.
@@ -389,7 +389,7 @@ Umgesetzt in v0.1.0. Das Register ist verschlüsselt, zusätzlich zur Verschlüs
 - **Gemischter Zustand:** Ob eine Datei verschlüsselt ist, zeigt ihr Kopf. Neue Dateien entstehen verschlüsselt, sobald ein Schlüssel hinterlegt ist.
 - **Sperre bei unverschlüsselten Dateien** (seit v0.1.4): Ist auf dem Gerät ein Schlüssel für den Register-Ordner hinterlegt, öffnet Registerwerk keine unverschlüsselte Datei des Registers. Die Anwendung zeigt dann nur den Kasten „Register nicht vollständig verschlüsselt“ mit der Liste der Dateien und der Umstellung. Grund: Eine zurückgespielte ältere Fassung, eine Konfliktkopie oder eine ausgetauschte Datei würde sonst still unverschlüsselt weiterbeschrieben, und ihr Inhalt stammte nicht sicher von Registerwerk (Code-Review v0.1.4, Kim). Eine angehaltene Umstellung sperrt damit ebenfalls, bis sie fertig ist. Ohne Schlüssel gilt die Sperre nicht.
 - **Ein verlorener Schlüssel** kostet keine Daten. Das Register wird aus den Dateien neu aufgebaut, was bei diesem Bestand viele Stunden dauert.
-- Unverschlüsselt bleiben `regeln.toml` (Ordnernamen) und `textebene.log` (Pfade geänderter PDFs). **Annahme**, dass das genügt.
+- Unverschlüsselt bleibt `regeln.toml` (Kim, v0.1.10). Sie enthält nur Ordnernamen, die in der Ordnerstruktur der Cloud ohnehin lesbar sind. Verschlüsselt ginge mit einem verlorenen Schlüssel die einzige eigene Information des Programms verloren (Grundsatz 2).
 
 Die Verschlüsselung schützt das Register. Die Originale im Cloud-Ordner schützt sie nicht.
 
@@ -460,6 +460,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | Fehler der Leser | `Lesefehler` mit Art (Unlesbar, Verschluesselt, NichtUnterstuetzt, ZuGross, Abgebrochen). Rückfall und Abbruch entscheiden nach der Art, nie nach dem Text | entschieden, seit v0.1.7 |
 | Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest, braucht Node 22.12 oder neuer), bisher nur reine Funktionen. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
 | Dateibaum | `read_dir` und Metadaten auf 8 Fäden aus einer gemeinsamen Schlange, Auswertung in einem Faden, Ergebnis nach Pfad sortiert | entschieden, seit v0.1.8 (gemessen, Abschnitt 13) |
+| Lizenzhinweise | `lizenzen/drittanbieter.html`, erzeugt mit cargo-about und `scripts/lizenzen.mjs` (Rust-Crates, npm-Pakete, PDFium, Tesseract, Leptonica, tessdata, SQLCipher, DejaVu), versioniert und als Ressource im Paket. Erlaubte Lizenzen in `lizenzen/about.toml`, eine neue bricht das Erzeugen ab | entschieden, seit v0.1.9 |
 | Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium und Sprachdaten nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
@@ -607,6 +608,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.6 | rusqlite 0.43 mit SQLCipher 4.20.0 und SQLite 3.54.1, am produktiven Register mit Sicherung geprüft. Gebautes Programm ohne Projektordner: Orte zur Laufzeit zentral in `orte.rs`, PDFium und Sprachdaten als Ressourcen im Paket | Sicherheit, Grundsatz 7 |
 | v0.1.7 | `main.rs` in Module geteilt, Logik der Befehle im Kernmodul `anwendung/` mit Tests, Fehler als Codes in Lesern und Oberfläche, TypeScript-Vertrag aus Rust (tauri-specta), erste Tests der Oberfläche mit Vitest. Fehler: OCR hing nach Absturz des letzten Erkenner-Fadens | Qualität, Abschluss des Plans aus dem Code-Review |
 | v0.1.8 | Dateibaum auf 8 Fäden (4 statt 18 s), „Verarbeiten“ mit dem Durchlauf der Prüfung statt neuem Einlesen, Dauer der Prüfung nach Dateibaum und Register. Suche nach genauem Ausdruck in Anführungszeichen, „Suchen in“ mit nur Dateiname und genauem Dateinamen. Datenbank-Symbol scrollbar | Tempo, Suche |
+| v0.1.9 | MIT-Lizenz, Dialog „Über Registerwerk“ (auch im Programm-Menü von macOS), Lizenzhinweise der Fremdbibliotheken im Paket, Werkzeug zum Erzeugen | Vorbereitung erstes Paket |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -625,10 +627,8 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Hinweis „nur klassische Dropbox vollständig unterstützt“ auf der Webseite | mit der Webseite |
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
-| `regeln.toml` und `textebene.log` verschlüsseln? | bei Bedarf |
 | Prüfungen des Code-Reviews verifizieren, neuer Prüfbericht mit Einschätzung der Güte | Ende von v0.1.x |
 | Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
-| Echte Vorschau für HTML (Bild der ersten Bildschirmseite über WebKit, ohne Netz) | Ende von v0.1.x |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
 | Antwortzeiten der Suche im ganzen Archiv | Stufe 6 |
@@ -749,6 +749,11 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Grundlage von „Verarbeiten“ | Durchlauf der Prüfung, Dateien des Deltas einzeln nachgesehen, bei geändertem Stand neu lesen (v0.1.8) | verarbeitet wird, was Kim gesehen und bestätigt hat. Seit der Prüfung Verschwundenes bleibt unberührt, statt ungesehen entfernt zu werden (Kim) |
 | Genauer Ausdruck | Anführungszeichen wie bei Google, Teilwort am Rand, ohne ähnliche Wörter (v0.1.8) | Kim. Passt zur Suche nach Teilwörtern und zum kompakten Index, der Suchindex bleibt |
 | Suche im Dateinamen | Auswahl „Suchen in“: Name und Inhalt, nur Dateiname, genauer Dateiname mit oder ohne Endung (v0.1.8) | eine Auswahl statt Schalter, die sich widersprechen können. Den Typ grenzt der Filter ein |
+| Lizenz | MIT, Lizenzhinweise der Fremdbibliotheken erzeugt und im Paket, neue Lizenzen nur nach Prüfung (v0.1.9) | Kim. Pflicht der Fremdlizenzen bei Weitergabe |
+| Verweise im Dialog „Über“ | nur feste Ziele, geöffnet von Rust (v0.1.9) | keine beliebigen Adressen aus der Oberfläche |
+| Vorschau für HTML | bleibt die Textvorschau, kein Bild der ersten Bildschirmseite (v0.1.10) | Kim: Die meisten HTML-Dateien liegen in Ordnern „Nur Namen“. Bei den übrigen bringt der Text mehr als eine Titelseite, die nur ein Blickfang wäre. Blättern bräuchte mehr als ein Bild |
+| `textebene.log` | entfällt (v0.1.10) | doppelt: Register, PDF und Versionsverlauf der Cloud zeigen dasselbe (Kim) |
+| `regeln.toml` | bleibt unverschlüsselt (v0.1.10) | nur Ordnernamen, die ohnehin lesbar sind. Ginge sonst mit dem Schlüssel verloren (Kim) |
 | Versionsplan | v0.1.x bis zum ersten fertigen Stand (eigener Betrieb als App, GitHub, Webseite), spätere Erweiterungen in v0.2.x (v0.1.7) | Kim |
 
 ## 17. Verworfene Alternativen
@@ -800,6 +805,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Sammelabfrage je Ordner (`getattrlistbulk`) für die Prüfung | eigener Systemcode nur für macOS, nach der Messung mit 8 Fäden nicht nötig (v0.1.8) |
 | „Verarbeiten“ liest den Dateibaum neu | kostete Zeit und entfernte auch Dateien, die erst nach der Prüfung verschwunden waren und in keiner Liste standen (v0.1.8) |
 | Zwei Schalter „nur Dateiname“ und „genau“ | widersprüchliche Kombinationen möglich, eine Auswahl „Suchen in“ ist klarer (v0.1.8) |
+| Vorschau für HTML als Bild der ersten Bildschirmseite über WebKit (v0.1.10) | gemessen und machbar: unsichtbar ohne Fenster, Netz per Inhaltsregel gesperrt (0 Verbindungen bei 15 Arten von Verweisen), ohne JavaScript, Lesen nur im Ordner der Datei, rund 120 ms je Datei. Aber HTML-Präsentationen blenden ihre Folien erst per JavaScript ein und blieben leer. Mit JavaScript wäre es nur die Titelseite gewesen. Der Text nützt mehr (Kim) |
 
 ## 18. Werkzeuge
 
@@ -809,6 +815,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 - `pdfium_holen.sh`: lädt die PDFium-Bibliothek samt Lizenztexten nach `bibliotheken/pdfium/`. Einmal je Gerät auszuführen. Seit v0.1.4 mit Prüfung der SHA-256-Prüfsumme, die Bibliothek wird ersetzt statt überschrieben (sonst beendet macOS jeden Prozess, der sie lädt)
 - `tesseract_holen.sh`: lädt Quelltext von Tesseract und Leptonica sowie die Sprachdaten `standard` nach `bibliotheken/tesseract/`. Einmal je Gerät auszuführen. Seit v0.1.5 mit fester SHA-256-Prüfsumme je Datei und Sprachdaten von einem festen Commit, bei Abweichung bricht es ab, bevor es etwas ablegt. Mit `--best` zusätzlich `tessdata_best` für Vergleiche. Der Quelltext muss liegen bleiben, cargo braucht ihn für jeden neuen Bau
 - `pdf_pruefen`: liest PDFs mit dem Kern, ohne das Register anzufassen. Mit `--suche` baut es den Suchindex in einer Kopie des Registers unter `target/suche_messung/` auf und misst Größe und Antwortzeiten, mit `--anfrage "…"` sucht es in dieser Kopie. Für Prüfungen nach einem PDFium-Update, auf einem neuen Gerät oder bei einzelnen Problemdateien. Mit `--vorschau N` ein Tempotest der Vorschauen, mit `--render N` unkomprimierte Seiten als Vorlage für Encoder-Vergleiche, mit `--ocr N` eine Messung der OCR mit den vorhandenen Sätzen der Sprachdaten, mit `--textebene N` eine Probe der Textebene an Kopien, mit `--aufteilen <Ordner>` eine Probe des Aufteilens der Scheiben an einer Kopie des Registers unter `target/aufteilen_probe/` samt Vergleich jeder Vorschau (v0.0.8). `--suche` und `--aufteilen` arbeiten seit v0.1.0 nur mit einem unverschlüsselten Register. Mit `--dateibaum` (v0.1.8) misst es die Prüfung des Dateibaums nach Teilen und Fäden, ohne das Register anzufassen, mit `config.local.toml` im Arbeitsverzeichnis. Die Ausgaben enthalten Dokumentinhalte und landen in `target/`
+- `lizenzen_erzeugen.sh` (v0.1.9): erzeugt `lizenzen/drittanbieter.html` mit cargo-about und `scripts/lizenzen.mjs`. Nach jeder Änderung an `Cargo.lock` oder `package-lock.json` und nach neuem PDFium oder Tesseract auszuführen
 - `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Seit v0.1.7 mit eigenen Zeilen für die Tests der Hülle (ohne Messung) und der Oberfläche (Vitest, mit Abdeckung unter derselben Grenze). Ausgaben in `target/pruefen/`
 - `testpdf_erzeugen.py` (v0.1.2): erzeugt die Test-PDF unter `crates/registerwerk-core/tests/daten/`
 - `onlineonly` (fremd, MIT, über Homebrew): stellt Dateien der klassischen Dropbox auf "nur online". Registerwerk ruft es im Delta-Lauf auf, wenn es installiert ist

@@ -9,7 +9,7 @@ dessen Originale nur noch in der Cloud liegen. Es hält Volltext und lesbare
 Vorschauen aller Seiten lokal vor, sodass die Suche ohne Download der Originale
 funktioniert.
 
-**Stand:** v0.1.8 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
+**Stand:** v0.1.10 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
 mit der Suche und prüft im Hintergrund, was neu, geändert oder noch offen ist.
 Steht etwas an, führt ein Knopf zum Ordnerbaum mit Dateilisten. Lesen und Suchen
 ändern das Register nicht, so gleicht die Dropbox nur echte Änderungen ab. Ein
@@ -145,7 +145,8 @@ in der Entwicklungsdokumentation unter `docs/`:
 [v0.1.5](docs/v0.1.5%20Entwicklungsdokumentation.md),
 [v0.1.6](docs/v0.1.6%20Entwicklungsdokumentation.md),
 [v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md),
-[v0.1.8](docs/v0.1.8%20Entwicklungsdokumentation.md).
+[v0.1.8](docs/v0.1.8%20Entwicklungsdokumentation.md),
+[v0.1.9](docs/v0.1.9%20Entwicklungsdokumentation.md).
 
 ## Aufbau des Repos
 

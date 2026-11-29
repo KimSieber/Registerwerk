@@ -513,8 +513,7 @@ pub fn ocr_ausfuehren(
 /// (v0.0.5). Prüft jede neue Fassung mit PDFium aus `pdfium_ordner`, bevor
 /// sie das Original ersetzt. Mit `probelauf` entstehen nur Kopien in diesem
 /// Ordner, Originale und Register bleiben unberührt. Mit `hoechstens` endet
-/// der Lauf nach so vielen geschriebenen Dateien. Das Protokoll liegt neben
-/// dem Register.
+/// der Lauf nach so vielen geschriebenen Dateien.
 pub fn textebene_schreiben(
     konfig: &Konfiguration,
     register: &mut Register,
@@ -525,13 +524,11 @@ pub fn textebene_schreiben(
     abbrechen: &AtomicBool,
 ) -> Ergebnis<TextebeneErgebnis> {
     let pdfium = pdf::einbinden(pdfium_ordner)?;
-    let protokoll = register.ordner().map(|o| o.join(textebene::PROTOKOLL));
     textebene::schreiben(
         konfig,
         register,
         &|alt: &Path, neu: &Path, seiten: &[u32]| pdf::textebene_pruefen(pdfium, alt, neu, seiten),
         probelauf,
-        protokoll.as_deref(),
         hoechstens,
         fortschritt,
         abbrechen,
@@ -626,7 +623,8 @@ mod tests {
         for wort in SCAN_TEXT {
             assert!(inhalt.seiten[1].text.contains(wort), "{wort} fehlt: {:?}", inhalt.seiten[1].text);
         }
-        assert!(register.ordner().unwrap().join(textebene::PROTOKOLL).is_file());
+        // Kein Protokoll mehr neben dem Register (v0.1.10)
+        assert!(!register.ordner().unwrap().join("textebene.log").exists());
 
         // Dokumentdatum aus den Metadaten der PDF
         let (datum, quelle): (String, String) = register

@@ -271,7 +271,7 @@ export default function Registerinfo() {
           )}
           <p className="leise registerinfo__hinweis">
             Verschieben: Registerwerk beenden, den ganzen Inhalt des Ordners im Finder verschieben (register.db, alle
-            vorschau-….db, regeln.toml, textebene.log), dann hier den neuen Ordner wählen. Liegt das Register in
+            vorschau-….db, regeln.toml), dann hier den neuen Ordner wählen. Liegt das Register in
             einem Cloud-Ordner, darf es immer nur auf einem Gerät geöffnet sein, und die Cloud muss vor dem Wechsel
             fertig synchronisiert haben.
           </p>

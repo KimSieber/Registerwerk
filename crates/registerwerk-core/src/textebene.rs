@@ -51,8 +51,6 @@ const SCHRIFT: &[u8] = include_bytes!("../schrift/glyphless.ttf");
 const ZEICHENBREITE: f64 = 0.5;
 /// Name der Schrift in den Ressourcen der Seite.
 const SCHRIFT_NAME: &str = "RwOcr";
-/// Protokoll der geänderten Dateien, neben dem Register.
-pub const PROTOKOLL: &str = "textebene.log";
 
 /// ToUnicode-Tabelle: Jeder Code ist das gleichnamige UTF-16-Zeichen.
 const TOUNICODE: &str = "/CIDInit /ProcSet findresource begin
@@ -607,12 +605,6 @@ fn sekunden(t: SystemTime) -> i64 {
     t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Zeitpunkt als `JJJJ-MM-TT hh:mm:ss UTC`.
-fn zeitpunkt(s: i64) -> String {
-    let t = s.rem_euclid(86_400);
-    format!("{} {:02}:{:02}:{:02} UTC", crate::datum::aus_zeitstempel(s), t / 3600, t % 3600 / 60, t % 60)
-}
-
 /// Prüft die neue Fassung `neu` gegen das Original `alt` und liest ihren
 /// Inhalt. `seiten` sind die Seiten mit neuer Textebene.
 pub type Pruefer<'a> = dyn Fn(&Path, &Path, &[u32]) -> Result<Inhalt, String> + 'a;
@@ -636,7 +628,6 @@ enum Ausgang {
 /// - `pruefer` prüft jede neue Fassung (in der Anwendung mit PDFium).
 /// - `probelauf`: Ordner für Kopien. Dann bleiben Originale und Register
 ///   unberührt.
-/// - `protokoll`: Datei, an die je geänderter Datei eine Zeile angehängt wird.
 /// - `hoechstens`: endet, sobald so viele Dateien geschrieben sind. Zum
 ///   Ausprobieren an einer einzelnen Datei.
 #[allow(clippy::too_many_arguments)]
@@ -645,7 +636,6 @@ pub fn schreiben(
     register: &mut Register,
     pruefer: &Pruefer,
     probelauf: Option<&Path>,
-    protokoll: Option<&Path>,
     hoechstens: Option<u64>,
     mut fortschritt: impl FnMut(&Fortschritt),
     abbrechen: &AtomicBool,
@@ -668,7 +658,7 @@ pub fn schreiben(
         }
         let ausgang = match register.textebene_seiten(a.id, &a.seiten)? {
             Err(f) => Ausgang::Fehler(f),
-            Ok(seiten) => datei_schreiben(konfig, register, a, &seiten, pruefer, probelauf, protokoll)?,
+            Ok(seiten) => datei_schreiben(konfig, register, a, &seiten, pruefer, probelauf)?,
         };
         match ausgang {
             Ausgang::Geschrieben { vorher, nachher } => {
@@ -702,7 +692,6 @@ fn datei_schreiben(
     seiten: &[SeitenEbene],
     pruefer: &Pruefer,
     probelauf: Option<&Path>,
-    protokoll: Option<&Path>,
 ) -> Ergebnis<Ausgang> {
     let pfad = konfig.ort_oder_nichts(&a.pfad);
     let Ok(meta) = std::fs::metadata(&pfad) else { return Ok(Ausgang::Uebergangen { veraendert: true }) };
@@ -776,18 +765,6 @@ fn datei_schreiben(
     }
     // Ab hier ist das Original ersetzt
     let geaendert = std::fs::metadata(&pfad).ok().and_then(|m| m.modified().ok()).map(sekunden).unwrap_or(a.geaendert);
-    if let Some(datei) = protokoll {
-        let seiten_text: Vec<String> = a.seiten.iter().map(u32::to_string).collect();
-        let zeile = format!(
-            "{}\t{}\tSeiten {}\t{} -> {} Byte\n",
-            zeitpunkt(jetzt()),
-            a.pfad,
-            seiten_text.join(","),
-            original.len(),
-            nachher
-        );
-        std::fs::OpenOptions::new().create(true).append(true).open(datei)?.write_all(zeile.as_bytes())?;
-    }
     register.textebene_eintragen(a.id, geaendert, nachher, &inhalt, &a.seiten)?;
     Ok(Ausgang::Geschrieben { vorher: original.len() as u64, nachher })
 }
@@ -1091,8 +1068,8 @@ mod tests {
         (tmp, konfig, register)
     }
 
-    fn lauf(konfig: &Konfiguration, register: &mut Register, probelauf: Option<&Path>, protokoll: Option<&Path>) -> TextebeneErgebnis {
-        schreiben(konfig, register, &testpruefer, probelauf, protokoll, None, |_| {}, &AtomicBool::new(false)).unwrap()
+    fn lauf(konfig: &Konfiguration, register: &mut Register, probelauf: Option<&Path>) -> TextebeneErgebnis {
+        schreiben(konfig, register, &testpruefer, probelauf, None, |_| {}, &AtomicBool::new(false)).unwrap()
     }
 
     #[test]
@@ -1113,7 +1090,7 @@ mod tests {
         let (tmp, konfig, mut register) = aufbauen();
         let ziel = tmp.path().join("probe");
         let original = fs::read(tmp.path().join("A/scan.pdf")).unwrap();
-        let e = lauf(&konfig, &mut register, Some(&ziel), None);
+        let e = lauf(&konfig, &mut register, Some(&ziel));
         assert!(e.probelauf);
         assert_eq!((e.ausstehend, e.geschrieben, e.fehler, e.seiten), (4, 3, 1, 3));
         assert_eq!(e.fehler_liste[0].pfad, "A/kaputt.pdf");
@@ -1130,14 +1107,13 @@ mod tests {
     #[test]
     fn schreibt_prueft_tauscht_und_fuehrt_das_register_nach() {
         let (tmp, konfig, mut register) = aufbauen();
-        let protokoll = tmp.path().join(PROTOKOLL);
         let scan = tmp.path().join("A/scan.pdf");
         let original = fs::read(&scan).unwrap();
         // anders.pdf ändert sich nach dem Einlesen
         let anders = tmp.path().join("A/anders.pdf");
         fs::write(&anders, b"%PDF neu").unwrap();
 
-        let e = lauf(&konfig, &mut register, None, Some(&protokoll));
+        let e = lauf(&konfig, &mut register, None);
         assert!(!e.probelauf);
         assert_eq!((e.geschrieben, e.fehler, e.veraendert, e.seiten), (2, 1, 1, 2));
         assert!(e.bytes_nachher > e.bytes_vorher);
@@ -1153,9 +1129,8 @@ mod tests {
             fs::read_dir(tmp.path().join("A")).unwrap().map(|d| d.unwrap().file_name().to_string_lossy().into()).collect();
         assert!(namen.iter().all(|n| !n.starts_with(".~")), "{namen:?}");
 
-        let protokolliert = fs::read_to_string(&protokoll).unwrap();
-        assert_eq!(protokolliert.lines().count(), 2);
-        assert!(protokolliert.contains("A/scan.pdf\tSeiten 1\t"), "{protokolliert}");
+        // Kein Protokoll neben dem Register (seit v0.1.10)
+        assert!(!tmp.path().join("textebene.log").exists());
 
         // Register: neue Größe, Seite in der PDF, Wortlagen entfernt
         let id: i64 = register.db.query_row("SELECT id FROM datei WHERE pfad = 'A/scan.pdf'", [], |z| z.get(0)).unwrap();
@@ -1187,14 +1162,14 @@ mod tests {
         assert!(register.ocr_ausstehend().unwrap().is_empty());
         // Zweiter Lauf: nichts mehr zu tun außer der geänderten Datei, die
         // erst neu gelesen und erkannt werden muss
-        let e = lauf(&konfig, &mut register, None, Some(&protokoll));
+        let e = lauf(&konfig, &mut register, None);
         assert_eq!(e.ausstehend, 0);
     }
 
     #[test]
     fn hoechstens_eine_datei() {
         let (_tmp, konfig, mut register) = aufbauen();
-        let e = schreiben(&konfig, &mut register, &testpruefer, None, None, Some(1), |_| {}, &AtomicBool::new(false)).unwrap();
+        let e = schreiben(&konfig, &mut register, &testpruefer, None, Some(1), |_| {}, &AtomicBool::new(false)).unwrap();
         assert_eq!(e.geschrieben, 1);
         // anders.pdf ist die erste Datei und wurde geschrieben, kaputt.pdf nicht versucht
         assert_eq!(e.fehler, 0);
@@ -1207,7 +1182,7 @@ mod tests {
         let scan = tmp.path().join("A/scan.pdf");
         crate::dateibaum::platzhalter_anlegen(&scan);
         fs::File::options().write(true).open(&scan).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(VORHER)).unwrap();
-        let e = lauf(&konfig, &mut register, None, None);
+        let e = lauf(&konfig, &mut register, None);
         assert_eq!(e.nur_online, 1);
     }
 

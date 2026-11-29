@@ -186,11 +186,13 @@ impl Erkenner {
     /// Erkennt den Text eines Graustufenbildes (ein Byte je Pixel, Zeile für
     /// Zeile ohne Lücken). `dpi` ist die Auflösung, mit der gerendert wurde.
     pub fn erkennen(&mut self, grau: &[u8], breite: u32, hoehe: u32, dpi: u32) -> Result<Erkannt, String> {
-        if breite == 0 || hoehe == 0 || grau.len() != breite as usize * hoehe as usize {
-            return Err("OCR: Bild ohne gültige Maße".into());
-        }
+        // Erst die Grenze von Tesseract (c_int), dann die Länge: So lässt sich
+        // die Grenze ohne riesigen Puffer prüfen
         if breite > i32::MAX as u32 || hoehe > i32::MAX as u32 {
             return Err("OCR: Bild zu groß".into());
+        }
+        if breite == 0 || hoehe == 0 || grau.len() != breite as usize * hoehe as usize {
+            return Err("OCR: Bild ohne gültige Maße".into());
         }
         // SAFETY: `grau` hat genau breite × hoehe Bytes und lebt bis nach
         // TessBaseAPIClear. Der Text wird kopiert und mit TessDeleteText
@@ -220,14 +222,14 @@ impl Erkenner {
     /// # Safety
     /// `self.handle` muss eine erkannte Seite halten.
     unsafe fn woerter(&mut self) -> Vec<Wort> {
-        let mut woerter = Vec::new();
         let it = TessBaseAPIGetIterator(self.handle);
         if it.is_null() {
-            return woerter;
+            return Vec::new();
         }
         // Der Seiten-Iterator ist derselbe Zeiger in anderer Sicht und wird
         // nicht eigens freigegeben.
         let seite = TessResultIteratorGetPageIterator(it);
+        let mut roh = Vec::new();
         loop {
             let zeiger = TessResultIteratorGetUTF8Text(it, RIL_WORD);
             let text = if zeiger.is_null() {
@@ -241,32 +243,66 @@ impl Erkenner {
             let (mut x1, mut y1, mut x2, mut y2) = (0, 0, 0, 0);
             let rahmen = TessPageIteratorBoundingBox(seite, RIL_WORD, &mut l, &mut o, &mut r, &mut u) != 0;
             let grund = TessPageIteratorBaseline(seite, RIL_WORD, &mut x1, &mut y1, &mut x2, &mut y2) != 0;
-            if rahmen && !text.is_empty() && r > l && u > o {
-                let (grund_links, grund_rechts) =
-                    if grund { grundlinie(x1, y1, x2, y2, l, r) } else { (u as f32, u as f32) };
+            roh.push(RohWort {
+                text,
+                rahmen: rahmen.then_some((l, o, r, u)),
+                grund: grund.then_some((x1, y1, x2, y2)),
+                zeilenende: TessPageIteratorIsAtFinalElement(seite, RIL_TEXTLINE, RIL_WORD) != 0,
+            });
+            if TessResultIteratorNext(it, RIL_WORD) == 0 {
+                break;
+            }
+        }
+        TessResultIteratorDelete(it);
+        auswaehlen(roh)
+    }
+}
+
+/// Ein Wort, wie es der Iterator von Tesseract liefert, vor der Auswahl
+/// (v0.1.10 aus `woerter` herausgelöst, damit die Auswahl ohne Tesseract
+/// testbar ist).
+#[derive(Debug, Clone, PartialEq)]
+struct RohWort {
+    text: String,
+    /// links, oben, rechts, unten, falls Tesseract ein Rechteck liefert
+    rahmen: Option<(i32, i32, i32, i32)>,
+    /// Grundlinie (x1, y1, x2, y2), falls Tesseract eine liefert
+    grund: Option<(i32, i32, i32, i32)>,
+    /// letztes Wort seiner Zeile
+    zeilenende: bool,
+}
+
+/// Behält die Wörter mit Text und echtem Rechteck. Ohne Grundlinie gilt die
+/// Unterkante. Ein übergangenes Wort am Zeilenende beendet trotzdem die Zeile
+/// des Worts davor.
+fn auswaehlen(roh: Vec<RohWort>) -> Vec<Wort> {
+    let mut woerter: Vec<Wort> = Vec::new();
+    for w in roh {
+        match w.rahmen {
+            Some((l, o, r, u)) if !w.text.is_empty() && r > l && u > o => {
+                let (grund_links, grund_rechts) = match w.grund {
+                    Some((x1, y1, x2, y2)) => grundlinie(x1, y1, x2, y2, l, r),
+                    None => (u as f32, u as f32),
+                };
                 woerter.push(Wort {
-                    text,
+                    text: w.text,
                     links: l,
                     oben: o,
                     rechts: r,
                     unten: u,
                     grund_links,
                     grund_rechts,
-                    zeilenende: TessPageIteratorIsAtFinalElement(seite, RIL_TEXTLINE, RIL_WORD) != 0,
+                    zeilenende: w.zeilenende,
                 });
-            } else if let Some(letztes) = woerter.last_mut() {
-                // Ein übergangenes Wort am Zeilenende beendet trotzdem die Zeile
-                if TessPageIteratorIsAtFinalElement(seite, RIL_TEXTLINE, RIL_WORD) != 0 {
+            }
+            _ => {
+                if let (true, Some(letztes)) = (w.zeilenende, woerter.last_mut()) {
                     letztes.zeilenende = true;
                 }
             }
-            if TessResultIteratorNext(it, RIL_WORD) == 0 {
-                break;
-            }
         }
-        TessResultIteratorDelete(it);
-        woerter
     }
+    woerter
 }
 
 /// Höhe der Grundlinie (x1,y1)–(x2,y2) an den Stellen `links` und `rechts`.
@@ -297,19 +333,24 @@ mod tests {
     /// `bibliotheken/tesseract/tessdata` im Projekt. Fehlen sie, ist der Test
     /// rot (v0.1.2, vorher still übersprungen).
     fn tessdata_basis() -> std::path::PathBuf {
-        if let Some(o) = std::env::var_os("REGISTERWERK_TESSDATA") {
-            return o.into();
-        }
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .ancestors()
-            .map(|o| o.join("bibliotheken/tesseract/tessdata"))
-            .find(|o| o.join("standard/deu.traineddata").is_file())
-            .expect("Sprachdaten fehlen. Bitte im Projektordner ausführen: bash tools/tesseract_holen.sh")
+        std::env::var_os("REGISTERWERK_TESSDATA").map(std::path::PathBuf::from).unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .map(|o| o.join("bibliotheken/tesseract/tessdata"))
+                .find(|o| o.join("standard/deu.traineddata").is_file())
+                .expect("Sprachdaten fehlen. Bitte im Projektordner ausführen: bash tools/tesseract_holen.sh")
+        })
+    }
+
+    /// Jedes Wort liegt im Bild, mit nicht leerem Rechteck.
+    fn lage_gueltig(woerter: &[Wort], b: u32, h: u32) -> bool {
+        woerter.iter().all(|w| w.links < w.rechts && w.oben < w.unten && w.rechts <= b as i32 && w.unten <= h as i32)
     }
 
     #[test]
     fn version_ist_5() {
-        assert!(version().starts_with('5'), "{}", version());
+        let v = version();
+        assert!(v.starts_with('5'), "{v}");
     }
 
     #[test]
@@ -320,12 +361,37 @@ mod tests {
         assert!(fehler.contains("tesseract_holen.sh"), "{fehler}");
     }
 
+    /// Pfade, die Tesseract nicht annimmt: kein UTF-8, Nullzeichen (v0.1.10).
+    #[cfg(unix)]
+    #[test]
+    fn ungueltige_pfade_der_sprachdaten() {
+        use std::os::unix::ffi::OsStrExt;
+        let kein_utf8 = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xfftessdata"));
+        assert!(Erkenner::neu(kein_utf8, "deu").err().unwrap().contains("nicht darstellbar"));
+        assert!(Erkenner::neu(Path::new("/tmp/a\0b"), "deu").err().unwrap().contains("nul"));
+    }
+
+    /// Eine Datei mit dem richtigen Namen, aber ohne gültige Sprachdaten:
+    /// Tesseract lehnt sie ab, ohne abzustürzen (v0.1.10).
+    #[test]
+    fn kaputte_sprachdaten_werden_gemeldet() {
+        let tmp = std::env::temp_dir().join(format!("registerwerk-ocr-kaputt-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("xyz.traineddata"), b"keine Sprachdaten").unwrap();
+        let fehler = Erkenner::neu(&tmp, "xyz").err().unwrap();
+        assert!(fehler.contains("nicht geladen"), "{fehler}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     #[test]
     fn leeres_bild_wird_abgelehnt() {
         // Ordner mit den Sätzen der Sprachdaten, wie bibliotheken/tesseract/tessdata
         let basis = tessdata_basis();
         let mut e = Erkenner::neu(&basis.join("standard"), "deu").unwrap();
-        assert!(e.erkennen(&[], 0, 0, 300).is_err());
+        assert!(e.erkennen(&[], 0, 0, 300).unwrap_err().contains("Maße"));
+        // Über der Grenze von Tesseract, geprüft vor der Länge (v0.1.10)
+        assert!(e.erkennen(&[], u32::MAX, 1, 300).unwrap_err().contains("zu groß"));
+        assert!(e.erkennen(&[], 1, u32::MAX, 300).unwrap_err().contains("zu groß"));
         let weiss = vec![255u8; 200 * 100];
         let r = e.erkennen(&weiss, 200, 100, 300).unwrap();
         assert!(r.text.trim().is_empty());
@@ -365,6 +431,7 @@ mod tests {
         assert!(r.konfidenz > 50, "{}", r.konfidenz);
         let woerter: Vec<(&str, bool)> = r.woerter.iter().map(|w| (w.text.as_str(), w.zeilenende)).collect();
         assert_eq!(woerter, [("Kontoauszug", false), ("Stuttgart", true), ("Betrag", false), ("123,45", true)]);
+        assert!(lage_gueltig(&r.woerter, b, h), "{:?}", r.woerter);
         // Lage: erste Zeile über der zweiten, links vor rechts
         let (k, s, bt) = (&r.woerter[0], &r.woerter[1], &r.woerter[2]);
         assert!(k.rechts < s.links && k.unten < bt.oben, "{k:?} {s:?} {bt:?}");
@@ -403,9 +470,34 @@ mod tests {
             }
         }
         let r = e.erkennen(&bild, b, h, 300).unwrap();
-        for w in &r.woerter {
-            assert!(w.links < w.rechts && w.oben < w.unten, "{w:?}");
-            assert!(w.rechts <= b as i32 && w.unten <= h as i32, "{w:?}");
-        }
+        assert!(lage_gueltig(&r.woerter, b, h), "{:?}", r.woerter);
     }
+
+    fn roh(text: &str, rahmen: Option<(i32, i32, i32, i32)>, grund: Option<(i32, i32, i32, i32)>, ende: bool) -> RohWort {
+        RohWort { text: text.into(), rahmen, grund, zeilenende: ende }
+    }
+
+    /// Auswahl der Wörter ohne Tesseract (v0.1.10): Grundlinie oder
+    /// Unterkante, leere und flache Wörter übergangen, Zeilenende übertragen.
+    #[test]
+    fn auswahl_der_woerter() {
+        let w = auswaehlen(vec![
+            roh("Konto", Some((10, 20, 60, 40)), Some((10, 38, 60, 38)), false),
+            roh("ohne", Some((70, 20, 110, 40)), None, false),
+            // leer am Zeilenende: beendet die Zeile von "ohne"
+            roh("", Some((120, 20, 130, 40)), None, true),
+            // schmal und flach: übergangen, ohne Zeilenende
+            roh("x", Some((10, 50, 10, 70)), None, false),
+            roh("y", Some((10, 50, 20, 50)), None, false),
+            // ohne Rechteck am Zeilenende
+            roh("z", None, None, true),
+            roh("Ende", Some((10, 80, 50, 100)), Some((10, 96, 50, 100)), true),
+        ]);
+        let kurz: Vec<(&str, f32, f32, bool)> =
+            w.iter().map(|w| (w.text.as_str(), w.grund_links, w.grund_rechts, w.zeilenende)).collect();
+        assert_eq!(kurz, [("Konto", 38.0, 38.0, false), ("ohne", 40.0, 40.0, true), ("Ende", 96.0, 100.0, true)]);
+        // Übergangenes Wort am Zeilenende ohne Wort davor: nichts zu tun
+        assert!(auswaehlen(vec![roh("", None, None, true)]).is_empty());
+    }
+
 }
