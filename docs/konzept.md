@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.6). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.7). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -425,7 +425,7 @@ Aufbau und Bedienung wie Bilderwerk:
 |---|---|---|
 | Anwendung | Tauri 2 mit Rust, lauffähig auf macOS, Windows und Linux | entschieden, im Einsatz seit v0.0.1 |
 | Oberfläche | React mit TypeScript und Vite, Listen mit `react-virtuoso` | entschieden, im Einsatz seit v0.0.1 |
-| Aufbau | Kern als eigene Rust-Bibliothek ohne Oberfläche, die Tauri-Anwendung ist nur eine Hülle darüber | entschieden. Hält den lesenden Teil für eine Web-Oberfläche wiederverwendbar |
+| Aufbau | Kern als eigene Rust-Bibliothek ohne Oberfläche, die Tauri-Anwendung ist nur eine Hülle darüber. Seit v0.1.7 liegt die Logik der Befehle im Kernmodul `anwendung/` ohne Tauri-Typen, die Hülle ist nach Aufgaben in Module geteilt | entschieden. Hält den lesenden Teil für eine Web-Oberfläche wiederverwendbar |
 | Datenbank | SQLCipher über `rusqlite` (`bundled-sqlcipher`), unter macOS mit CommonCrypto, sonst mit beim Bau übersetztem OpenSSL. Seit v0.1.6 rusqlite 0.43 mit SQLCipher 4.20.0 auf SQLite 3.54.1 (vorher 0.32 mit SQLCipher 4.5.7 auf SQLite 3.45.3), Format von SQLCipher 4 unverändert | entschieden, im Einsatz seit v0.1.0 |
 | Suchindex | SQLite FTS5 mit Trigrammen im Register, Wortliste als Automat (`fst`) | entschieden, im Einsatz seit v0.0.6 |
 | Office, OpenDocument | `zip` und `quick-xml`, eigene Auslese. Seit v0.1.5 zip 9 und quick-xml 0.42 (Referenzen wie `&amp;` kommen dort als eigenes Ereignis) | entschieden, im Einsatz seit v0.0.6 |
@@ -445,6 +445,9 @@ Aufbau und Bedienung wie Bilderwerk:
 | Platzhalter der Dropbox | erweitertes Attribut `com.dropbox.placeholder` (`getxattr` in `registerwerk-macos`) | entschieden, seit v0.0.9 |
 | Build-Ordner | `target/cargo` über `.cargo/config.toml`, damit `cargo clean` den von der Dropbox ausgenommenen Ordner `target` stehen lässt | entschieden, seit v0.0.8 |
 | Schlüssel des Registers | lokaler Schlüsselbund, unter macOS über `security-framework` ohne iCloud. Windows und Linux offen | entschieden, im Einsatz seit v0.1.0 |
+| Vertrag zur Oberfläche | `src/bindungen.ts` aus Rust erzeugt mit tauri-specta (`=2.0.0-rc.29`, specta `=2.0.0-rc.28`, specta-typescript `=0.0.15`, Vorabversionen fest). Ein Test ist rot, wenn die Datei veraltet ist. Fehler als `{ code, meldung }`, der Code ist die Variante von `Fehler`, Meldungen deutsch | entschieden, seit v0.1.7 |
+| Fehler der Leser | `Lesefehler` mit Art (Unlesbar, Verschluesselt, NichtUnterstuetzt, ZuGross, Abgebrochen). Rückfall und Abbruch entscheiden nach der Art, nie nach dem Text | entschieden, seit v0.1.7 |
+| Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest, braucht Node 22.12 oder neuer), bisher nur reine Funktionen. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
 | Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium und Sprachdaten nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
@@ -574,6 +577,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.4 | Code-Review mit Kims Verfahren, Plan für die Findings. Register abgesichert: Sperre bei unverschlüsselten Dateien trotz Schlüssel, kein angehängtes SQL aus der Datei, Pfadprüfung zentral, Ablage der Schlüssel. PDFium 8179 mit Prüfsumme, HEIC-Vorschaubild in den Treffern, kleine Punkte des Reviews | Sicherheit, Qualität |
 | v0.1.5 | Lieferkette und Leser: Tesseract 5.5.5 ohne Neuerkennen des Bestands, Prüfsummen und fester Stand der Sprachdaten, `bibliotheken/` von der Dropbox ausgenommen, zip 9, quick-xml 0.42, toml 1, Grenzen für die Leser mit Hinweis „Text gekürzt“. Filter „Sonstige“ mit eigenem Scrollen und Suchfeld. Klasse „ignoriert“ entfallen, versteckte Dateien übergangen | Sicherheit, Korrekturen in Stufe 3 |
 | v0.1.6 | rusqlite 0.43 mit SQLCipher 4.20.0 und SQLite 3.54.1, am produktiven Register mit Sicherung geprüft. Gebautes Programm ohne Projektordner: Orte zur Laufzeit zentral in `orte.rs`, PDFium und Sprachdaten als Ressourcen im Paket | Sicherheit, Grundsatz 7 |
+| v0.1.7 | `main.rs` in Module geteilt, Logik der Befehle im Kernmodul `anwendung/` mit Tests, Fehler als Codes in Lesern und Oberfläche, TypeScript-Vertrag aus Rust (tauri-specta), erste Tests der Oberfläche mit Vitest. Fehler: OCR hing nach Absturz des letzten Erkenner-Fadens | Qualität, Abschluss des Plans aus dem Code-Review |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -593,7 +597,9 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
 | `regeln.toml` und `textebene.log` verschlüsseln? | bei Bedarf |
-| Findings des Code-Reviews aus v0.1.4: Struktur und Tests der Hülle und Oberfläche. Plan in der Entwicklungsdokumentation v0.1.4 | v0.1.7 |
+| Verarbeiten ohne erneutes Einlesen des Dateibaums, schnellere Prüfung des Dateibaums, Datenbank-Symbol scrollbar, Suche nach genauem Ausdruck in Anführungszeichen | v0.1.x |
+| Prüfungen des Code-Reviews verifizieren, neuer Prüfbericht mit Einschätzung der Güte | Ende von v0.1.x |
+| Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
 | Echte Vorschau für HTML (Bild der ersten Bildschirmseite über WebKit, ohne Netz) und Suche nur im Dateinamen, wahlweise genau | Ende von v0.1.x |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
@@ -705,6 +711,11 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Update von SQLCipher | rusqlite 0.43, nicht 0.41 (v0.1.6) | 0.41 bringt mit SQLCipher nur SQLite 3.53 und schließt die Lücke mit der `-wal`-Datei nicht. Das Review nannte 0.41 |
 | Prüfung eines Updates der Datenbank | am produktiven Register mit Sicherung außerhalb der Dropbox, nicht an einer Kopie mit umgestellter Konfiguration (v0.1.6) | das Format bleibt, das Umstellen und Zurückstellen des Ordners ist fehleranfällig (Kim) |
 | Gebautes Programm | ohne Projektordner und ohne Umgebungsvariablen, nur Paket und Benutzerprofil (v0.1.6, Grundsatz 7) | Registerwerk wird als App oder DMG verteilt, niemand soll das Repo brauchen (Kim) |
+| Logik der Befehle | im Kernmodul `anwendung/`, die Hülle nur für Tauri (v0.1.7) | ohne Fenster testbar, Grundlage für eine Web-Oberfläche |
+| Sprache der Fehlermeldungen | deutsch, entschieden wird nach dem Code (v0.1.7) | Anwendung und Dokumentation sind deutsch (Kim) |
+| TypeScript-Vertrag | aus Rust erzeugt mit tauri-specta, Vorabversionen fest (v0.1.7) | sauberste Lösung mit einer Quelle für die Typen, nur beim Bau gebraucht. Aufwand ist nachrangig (Kim) |
+| Tests der Oberfläche | Vitest, zuerst nur reine Funktionen, Komponenten in v0.2.x (v0.1.7) | übersetzt TypeScript wie der Bau, geringstes Risiko für Abweichungen zwischen Test und App (Kim) |
+| Versionsplan | v0.1.x bis zum ersten fertigen Stand (eigener Betrieb als App, GitHub, Webseite), spätere Erweiterungen in v0.2.x (v0.1.7) | Kim |
 
 ## 17. Verworfene Alternativen
 
@@ -759,7 +770,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 - `pdfium_holen.sh`: lädt die PDFium-Bibliothek samt Lizenztexten nach `bibliotheken/pdfium/`. Einmal je Gerät auszuführen. Seit v0.1.4 mit Prüfung der SHA-256-Prüfsumme, die Bibliothek wird ersetzt statt überschrieben (sonst beendet macOS jeden Prozess, der sie lädt)
 - `tesseract_holen.sh`: lädt Quelltext von Tesseract und Leptonica sowie die Sprachdaten `standard` nach `bibliotheken/tesseract/`. Einmal je Gerät auszuführen. Seit v0.1.5 mit fester SHA-256-Prüfsumme je Datei und Sprachdaten von einem festen Commit, bei Abweichung bricht es ab, bevor es etwas ablegt. Mit `--best` zusätzlich `tessdata_best` für Vergleiche. Der Quelltext muss liegen bleiben, cargo braucht ihn für jeden neuen Bau
 - `pdf_pruefen`: liest PDFs mit dem Kern, ohne das Register anzufassen. Mit `--suche` baut es den Suchindex in einer Kopie des Registers unter `target/suche_messung/` auf und misst Größe und Antwortzeiten, mit `--anfrage "…"` sucht es in dieser Kopie. Für Prüfungen nach einem PDFium-Update, auf einem neuen Gerät oder bei einzelnen Problemdateien. Mit `--vorschau N` ein Tempotest der Vorschauen, mit `--render N` unkomprimierte Seiten als Vorlage für Encoder-Vergleiche, mit `--ocr N` eine Messung der OCR mit den vorhandenen Sätzen der Sprachdaten, mit `--textebene N` eine Probe der Textebene an Kopien, mit `--aufteilen <Ordner>` eine Probe des Aufteilens der Scheiben an einer Kopie des Registers unter `target/aufteilen_probe/` samt Vergleich jeder Vorschau (v0.0.8). `--suche` und `--aufteilen` arbeiten seit v0.1.0 nur mit einem unverschlüsselten Register. Die Ausgaben enthalten Dokumentinhalte und landen in `target/`
-- `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Ausgaben in `target/pruefen/`
+- `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Seit v0.1.7 mit eigenen Zeilen für die Tests der Hülle (ohne Messung) und der Oberfläche (Vitest, mit Abdeckung unter derselben Grenze). Ausgaben in `target/pruefen/`
 - `testpdf_erzeugen.py` (v0.1.2): erzeugt die Test-PDF unter `crates/registerwerk-core/tests/daten/`
 - `onlineonly` (fremd, MIT, über Homebrew): stellt Dateien der klassischen Dropbox auf "nur online". Registerwerk ruft es im Delta-Lauf auf, wenn es installiert ist
 

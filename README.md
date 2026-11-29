@@ -9,7 +9,7 @@ dessen Originale nur noch in der Cloud liegen. Es hält Volltext und lesbare
 Vorschauen aller Seiten lokal vor, sodass die Suche ohne Download der Originale
 funktioniert.
 
-**Stand:** v0.0.9 (November 2026), im produktiven Einsatz. Registerwerk öffnet
+**Stand:** v0.1.7 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
 mit der Suche und prüft im Hintergrund, was neu, geändert oder noch offen ist.
 Steht etwas an, führt ein Knopf zum Ordnerbaum mit Dateilisten. Lesen und Suchen
 ändern das Register nicht, so gleicht die Dropbox nur echte Änderungen ab. Ein
@@ -137,15 +137,25 @@ in der Entwicklungsdokumentation unter `docs/`:
 [v0.0.7](docs/v0.0.7%20Entwicklungsdokumentation.md),
 [v0.0.8](docs/v0.0.8%20Entwicklungsdokumentation.md),
 [v0.0.9](docs/v0.0.9%20Entwicklungsdokumentation.md),
-[v0.1.0](docs/v0.1.0%20Entwicklungsdokumentation.md).
+[v0.1.0](docs/v0.1.0%20Entwicklungsdokumentation.md),
+[v0.1.1](docs/v0.1.1%20Entwicklungsdokumentation.md),
+[v0.1.2](docs/v0.1.2%20Entwicklungsdokumentation.md),
+[v0.1.3](docs/v0.1.3%20Entwicklungsdokumentation.md),
+[v0.1.4](docs/v0.1.4%20Entwicklungsdokumentation.md),
+[v0.1.5](docs/v0.1.5%20Entwicklungsdokumentation.md),
+[v0.1.6](docs/v0.1.6%20Entwicklungsdokumentation.md),
+[v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md).
 
 ## Aufbau des Repos
 
 ```
 crates/registerwerk-core/   Kern in Rust: Konfiguration, Ordnerregeln, Dateibaum, PDFs,
                             Office-Formate, Bilder, Vorschauen, OCR, Register, Suche
-src-tauri/                  Tauri-Hülle: Fenster und Befehle für die Oberfläche
+src-tauri/                  Tauri-Hülle: Fenster und Befehle für die Oberfläche, nach
+                            Aufgaben in Module geteilt, Vertrag in vertrag.rs
 src/                        Oberfläche (React, TypeScript, Vite): Rahmen, Datenbank-Symbol
+src/bindungen.ts            Typen und Befehle, aus Rust erzeugt (tauri-specta), nicht von Hand ändern
+src/**/*.test.ts            Tests der Oberfläche (Vitest)
 src/register/               Reiter „Register“: Abgleich, Ordnerbaum, Verarbeiten
 src/suche/                  Suchansicht (Aufbau wie Bilderwerk)
 src/ordner/                 Reiter „Ordner“: Baum, Stufen, Ordner-Regeln, Prüfung
@@ -164,12 +174,13 @@ crates/registerwerk-macos/  macOS: Dateien über die Dateikoordination aus der C
 bibliotheken/               per Skript geladene Bibliotheken, nicht versioniert
 ```
 
-Der Kern kennt keine Oberfläche. So lässt sich der lesende Teil später für eine
-Web-Oberfläche wiederverwenden.
+Der Kern kennt keine Oberfläche. Seit v0.1.7 liegt auch die Logik der Befehle im
+Kern (`crates/registerwerk-core/src/anwendung/`), die Hülle reicht nur weiter. So
+lässt sich der Kern später für eine Web-Oberfläche wiederverwenden.
 
 ## Entwicklung
 
-Voraussetzungen: Rust (über rustup), Node.js, CMake und unter macOS die Xcode
+Voraussetzungen: Rust (über rustup), Node.js 22.12 oder neuer, CMake und unter macOS die Xcode
 Command Line Tools. CMake braucht der erste Bau, weil libaom (AV1-Encoder für die
 Vorschauen) sowie Tesseract und Leptonica (OCR) aus dem Quelltext übersetzt werden. Unter macOS: `brew install cmake`.
 Auf Intel-Rechnern und unter Windows wird zusätzlich NASM gebraucht.
@@ -179,12 +190,13 @@ bash tools/dropbox_ausschluss.sh     # einmal je Gerät, siehe unten
 bash tools/pdfium_holen.sh           # einmal je Gerät: PDFium laden
 bash tools/tesseract_holen.sh        # einmal je Gerät: Quelltext und Sprachdaten von Tesseract
 cp config.beispiel.toml config.local.toml   # wahlweise, die Anwendung legt sie sonst selbst an
-npm install
+npm ci
 npm run tauri dev                    # Anwendung im Entwicklungsmodus
 npm run tauri dev -- --release       # dasselbe mit Release-Bau, volles Tempo
-npm test                             # alle Rust-Tests, am Ende eine Zusammenfassung
+npm test                             # alle Rust-Tests und Tests der Oberfläche, am Ende eine Zusammenfassung
 npm test -- -p registerwerk-core ablauf   # nur ein Paket, nur Tests mit „ablauf“ im Namen
-npm run pruefen                      # Build und Tests mit Abdeckung (cargo llvm-cov), Zusammenfassung
+npm run pruefen                      # Build und Tests mit Abdeckung (cargo llvm-cov, Vitest), Zusammenfassung
+npx vitest                           # nur die Tests der Oberfläche, beobachtet Änderungen
 npm run tauri build                  # fertige Anwendung bauen
 cargo run --release -p pdf_pruefen -- --still <Ordner>       # PDFs prüfen
 cargo run --release -p pdf_pruefen -- --vorschau 150 <Ordner> # Tempotest Vorschauen
@@ -216,10 +228,16 @@ kommen beim Bauen samt Lizenzen aus `bibliotheken/` ins Paket
 Die Abdeckung braucht einmal je Gerät `rustup component add llvm-tools-preview`
 und `cargo install cargo-llvm-cov`. Seit v0.1.2 gilt eine Grenze: Jede Datei braucht
 mindestens 90 % der Zeilen und 90 % der Funktionen, sonst ist `npm run pruefen` rot.
+Sie gilt seit v0.1.7 auch für die Dateien der Oberfläche, die Vitest misst.
 Ausnahmen nur mit Grund in `scripts/abdeckung-ausnahmen.json`. Mit Filter oder
 einzelnem Paket wird die Grenze nicht geprüft. Der ausführliche Bericht je Funktion
 liegt danach in `target/pruefen/abdeckung.json`.
 Der erste Lauf mit Abdeckung übersetzt alles neu, auch libaom und Tesseract.
+Die Tauri-Hülle läuft unter der Messung nicht mit, ihre Tests erscheinen als
+eigene Zeile „Tests der Hülle“. Einer davon prüft, dass `src/bindungen.ts` zum
+Rust-Code passt. Nach einer Änderung an Befehlen oder ihren Typen ist er einmal
+rot und schreibt die Datei neu. Danach erneut testen, die Datei gehört mit in den
+Commit.
 Die Tests mit PDFium und Tesseract brauchen `bibliotheken/` (`tools/pdfium_holen.sh`,
 `tools/tesseract_holen.sh`), sonst sind sie rot.
 
