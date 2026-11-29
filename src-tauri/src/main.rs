@@ -13,6 +13,7 @@ mod schluesselbund;
 mod schritte;
 mod suche;
 mod system;
+mod ueber;
 mod vertrag;
 mod zustand;
 
@@ -24,7 +25,17 @@ use zustand::{DeltaStand, Leser, Pruefen};
 
 fn main() {
     let vertrag = vertrag::builder();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Eigenes Menü nur unter macOS: „Über Registerwerk“ zeigt den Dialog der
+    // Oberfläche (v0.1.9). Andere Systeme zeigen ohnehin kein Standardmenü.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(ueber::menue).on_menu_event(|app, ereignis| {
+        if ereignis.id() == ueber::MENUE_UEBER {
+            use tauri::Emitter;
+            let _ = app.emit(ueber::EREIGNIS_UEBER, ());
+        }
+    });
+    builder
         .manage(Belegung::default())
         .manage(Leser::default())
         .manage(Pruefen::default())

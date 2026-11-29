@@ -1,0 +1,26 @@
+# Lizenzhinweise der Rust-Bibliotheken (v0.1.9), für tools/lizenzen_erzeugen.sh.
+# Nur was ins Programm für macOS kommt: keine Test- und Bau-Abhängigkeiten,
+# keine eigenen Crates (publish = false).
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }
+# Erlaubte Lizenzen. Kommt eine andere hinzu, bricht das Erzeugen ab und die
+# neue Lizenz ist bewusst zu prüfen.
+accepted = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "CC0-1.0",
+    "MPL-2.0",
+    "blessing",
+    "WTFPL",
+]

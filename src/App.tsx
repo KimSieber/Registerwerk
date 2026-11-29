@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { commands, SchluesselStand } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { commands, EREIGNIS_UEBER, SchluesselStand } from "./api";
 import { SchluesselEingabe, UnverschluesseltSperre } from "./Verschluesselung";
 import logo from "../docs/icons/png-randlos/registerwerk_128.png";
 import Ordneransicht from "./ordner/Ordneransicht";
@@ -7,6 +8,7 @@ import Registerinfo from "./Registerinfo";
 import Suche from "./suche/Suche";
 import Ablauf, { Anstehend, NICHTS_ANSTEHEND } from "./register/Ablauf";
 import { useTaetigkeiten } from "./taetigkeit";
+import Ueber from "./Ueber";
 
 type Bereich = "suche" | "ordner" | "register";
 
@@ -36,12 +38,23 @@ export default function App() {
       .then((s) => setGesperrt(s.schluessel_fehler || s.verschluesselung.gesperrt ? s : null))
       .catch(() => setGesperrt(null));
   }, []);
+  // Dialog „Über Registerwerk“ (v0.1.9): über das Logo und unter macOS über das Programm-Menü
+  const [ueber, setUeber] = useState(false);
+  const ueberSchliessen = useCallback(() => setUeber(false), []);
+  useEffect(() => {
+    const aus = listen(EREIGNIS_UEBER, () => setUeber(true));
+    return () => {
+      void aus.then((f) => f());
+    };
+  }, []);
 
   return (
     <div className="rahmen">
       <nav className="reiter">
-        <img src={logo} alt="" width={22} height={22} />
-        <span className="reiter__name">Registerwerk</span>
+        <button className="reiter__marke" onClick={() => setUeber(true)} title="Über Registerwerk">
+          <img src={logo} alt="" width={22} height={22} />
+          <span className="reiter__name">Registerwerk</span>
+        </button>
         <span className="umschalter umschalter--text">
           <button className={bereich === "suche" ? "aktiv" : ""} onClick={() => setBereich("suche")}>
             Suche
@@ -92,6 +105,7 @@ export default function App() {
         </div>
       </div>
       )}
+      {ueber && <Ueber schliessen={ueberSchliessen} />}
     </div>
   );
 }

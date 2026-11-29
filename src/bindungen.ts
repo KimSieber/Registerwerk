@@ -183,9 +183,15 @@ export const commands = {
 	sucheAngaben: (options?: InvokeOptions) => __TAURI_INVOKE<SucheAngaben>("suche_angaben", undefined, options),
 	/**  Sucht Dokumente (Stufe 2). */
 	suchen: (anfrage: Anfrage, options?: InvokeOptions) => __TAURI_INVOKE<SuchErgebnis>("suchen", { anfrage }, options),
+	/**  Angaben für den Dialog „Über Registerwerk“. */
+	ueberInfo: (options?: InvokeOptions) => __TAURI_INVOKE<Ueber>("ueber_info", undefined, options),
+	/**  Öffnet ein Ziel des Dialogs im Browser bzw. im Mail-Programm des Systems. */
+	ueberOeffnen: (ziel: UeberZiel, options?: InvokeOptions) => __TAURI_INVOKE<null>("ueber_oeffnen", { ziel }, options),
 };
 
 /* Constants */
+export const EREIGNIS_UEBER = "ueber-zeigen" as const;
+
 export const SCHRITT_INHALT = 1 as const;
 
 export const SCHRITT_OCR = 4 as const;
@@ -988,6 +994,20 @@ export type TypZeile = {
 	bytes: number,
 	nur_online: number,
 };
+
+export type Ueber = {
+	version: string,
+	/**  Copyright-Zeile aus der Lizenz, etwa „© 2026 Kim Sieber“. */
+	copyright: string,
+	webseite: string,
+	email: string,
+	quelltext: string,
+	/**  Vollständiger Text der MIT-Lizenz. */
+	lizenz: string,
+};
+
+/**  Ziele der Verweise im Dialog. */
+export type UeberZiel = "webseite" | "email" | "quelltext" | "lizenzhinweise";
 
 /**  Ergebnis von [`umstellen`]. */
 export type UmstellErgebnis = {

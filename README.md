@@ -173,6 +173,8 @@ tools/pdf_pruefen/          Prüfwerkzeug: PDFs mit dem Kern lesen, ohne Registe
 crates/registerwerk-ocr/    Tesseract, statisch aus dem Quelltext gebaut
 crates/registerwerk-macos/  macOS: Dateien über die Dateikoordination aus der Cloud anfordern
 bibliotheken/               per Skript geladene Bibliotheken, nicht versioniert
+lizenzen/                   Lizenzhinweise der Fremdbibliotheken (drittanbieter.html, erzeugt)
+                            und erlaubte Lizenzen (about.toml)
 ```
 
 Der Kern kennt keine Oberfläche. Seit v0.1.7 liegt auch die Logik der Befehle im
@@ -198,6 +200,7 @@ npm test                             # alle Rust-Tests und Tests der Oberfläche
 npm test -- -p registerwerk-core ablauf   # nur ein Paket, nur Tests mit „ablauf“ im Namen
 npm run pruefen                      # Build und Tests mit Abdeckung (cargo llvm-cov, Vitest), Zusammenfassung
 npx vitest                           # nur die Tests der Oberfläche, beobachtet Änderungen
+bash tools/lizenzen_erzeugen.sh      # Lizenzhinweise neu erzeugen, nach Änderungen an den Abhängigkeiten
 npm run tauri build                  # fertige Anwendung bauen
 cargo run --release -p pdf_pruefen -- --still <Ordner>       # PDFs prüfen
 cargo run --release -p pdf_pruefen -- --vorschau 150 <Ordner> # Tempotest Vorschauen
@@ -290,6 +293,23 @@ der Mitte steht für den Treffer im Stapel.
 | `docs/icons/svg` | Vektor-Vorlagen |
 
 Farben: Dunkelblau `#1E2B45`, Graublau `#8FA3C8`, Orange `#F2A93B`, Weiß `#FFFFFF`.
+
+## Lizenz
+
+Registerwerk steht unter der [MIT-Lizenz](LICENSE), © 2026 Kim Sieber.
+
+Die eingebundenen Bibliotheken stehen unter MIT-verträglichen Lizenzen (MIT,
+Apache 2.0, BSD, Zlib, ISC, Unicode, MPL 2.0 u. a.). Ihre Copyright-Vermerke
+und Lizenztexte sammelt `lizenzen/drittanbieter.html`. Die Seite liegt dem
+Programm bei und öffnet sich aus dem Dialog „Über Registerwerk“ (Klick auf das
+Logo links oben, unter macOS auch im Programm-Menü).
+
+`tools/lizenzen_erzeugen.sh` erzeugt sie neu: nach jeder Änderung an
+`Cargo.lock` oder `package-lock.json` und nach neuem PDFium oder Tesseract.
+Einmal je Gerät dafür `cargo install cargo-about --locked --features cli`.
+Bringt eine neue Abhängigkeit eine Lizenz mit, die nicht in
+`lizenzen/about.toml` steht, bricht das Skript ab. Die Lizenz ist dann bewusst
+zu prüfen.
 
 ## Verwandte Projekte
 

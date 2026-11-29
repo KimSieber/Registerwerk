@@ -12,7 +12,7 @@
 use registerwerk_core::ablauf;
 use tauri_specta::{collect_commands, Builder};
 
-use crate::{delta, ordner, register, schluessel, schritte, suche};
+use crate::{delta, ordner, register, schluessel, schritte, suche, ueber};
 
 /// Befehle der Oberfläche, alphabetisch.
 pub(crate) fn builder() -> Builder<tauri::Wry> {
@@ -27,6 +27,8 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .constant("SCHRITT_VORSCHAU", ablauf::VORSCHAU)
         .constant("SCHRITT_OCR", ablauf::OCR)
         .constant("SCHRITT_TEXTEBENE", ablauf::TEXTEBENE)
+        // Ereignis aus dem Menü von macOS: Dialog „Über Registerwerk“ zeigen
+        .constant("EREIGNIS_UEBER", ueber::EREIGNIS_UEBER)
         .commands(collect_commands![
         delta::dateibaum_einlesen,
         delta::delta_dateien,
@@ -69,6 +71,8 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         suche::seitentexte,
         suche::suche_angaben,
         suche::suchen,
+        ueber::ueber_info,
+        ueber::ueber_oeffnen,
         ])
 }
 

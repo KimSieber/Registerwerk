@@ -26,6 +26,7 @@
   },
   "bundle": {
     "active": true,
+    "copyright": "© 2026 Kim Sieber",
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -41,7 +42,9 @@
       "../bibliotheken/tesseract/tessdata/standard/*": "tessdata/standard/",
       "../bibliotheken/tesseract/LICENSE-tessdata": "tessdata/LICENSE-tessdata",
       "../bibliotheken/tesseract/LICENSE-tesseract": "lizenzen/LICENSE-tesseract",
-      "../bibliotheken/tesseract/LICENSE-leptonica": "lizenzen/LICENSE-leptonica"
+      "../bibliotheken/tesseract/LICENSE-leptonica": "lizenzen/LICENSE-leptonica",
+      "../crates/registerwerk-core/schrift/LICENSE-DejaVu.txt": "lizenzen/LICENSE-DejaVu.txt",
+      "../lizenzen/drittanbieter.html": "lizenzen/drittanbieter.html"
     }
   }
 }
