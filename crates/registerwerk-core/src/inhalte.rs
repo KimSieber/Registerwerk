@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::pdf::Inhalt;
 use crate::{Ergebnis, Konfiguration, Register};
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct Fortschritt {
     pub erledigt: u64,
     pub gesamt: u64,
@@ -24,7 +24,7 @@ pub struct Fortschritt {
     pub datei: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct InhaltErgebnis {
     pub dauer_ms: u64,
     /// Ausstehende PDFs zu Beginn des Laufs.

@@ -1,20 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  BaumEintrag,
-  GEAENDERT,
-  OrdnerPruefung,
-  Stufe,
-  appInfo,
-  astHinzufuegen,
-  astLoesen,
-  geaendertMelden,
-  ordnerListe,
-  ordnerPruefen,
-  ordnerPruefenAbbrechen,
-  ordnerWaehlen,
-  regelnLesen,
-  regelnSpeichern,
-} from "../api";
+import { commands, BaumEintrag, GEAENDERT, OrdnerPruefung, Stufe, geaendertMelden } from "../api";
 import type { Anstehend } from "../register/Ablauf";
 import { alsZahl } from "../format";
 import Pruefung from "./Pruefung";
@@ -68,7 +53,7 @@ export default function Ordneransicht({
   const liste = useCallback(async (ordner: string, neu = false) => {
     if (!neu && kinderRef.current.has(ordner)) return;
     try {
-      const eintraege = await ordnerListe(ordner);
+      const eintraege = await commands.ordnerListe(ordner);
       setKinder((k) => new Map(k).set(ordner, eintraege));
       setBaumFehler(null);
     } catch (e) {
@@ -92,10 +77,10 @@ export default function Ordneransicht({
     if (!sichtbar || geladen.current) return;
     geladen.current = true;
     (async () => {
-      const info = await appInfo();
+      const info = await commands.appInfo();
       if (info.konfig_fehler) throw new Error(info.konfig_fehler);
       setGeraet(info.geraet);
-      const regeln = ausZeilen(await regelnLesen());
+      const regeln = ausZeilen(await commands.regelnLesen());
       setGespeichert(regeln);
       setEntwurf(regeln);
       await liste("");
@@ -136,7 +121,7 @@ export default function Ordneransicht({
     setPrueft(pfad);
     setFehler(null);
     try {
-      const p = await ordnerPruefen(pfad);
+      const p = await commands.ordnerPruefen(pfad);
       setPruefungen((alt) => new Map(alt).set(pfad, p));
     } catch (e) {
       setFehler(fehlertext(e));
@@ -149,7 +134,7 @@ export default function Ordneransicht({
   const astAufnehmen = async (ort: string, name: string | null) => {
     setFehler(null);
     try {
-      const ast = await astHinzufuegen(ort, name, false);
+      const ast = await commands.astHinzufuegen(ort, name, false);
       setNameFrage(null);
       await liste("", true);
       setGewaehlt(ast);
@@ -167,7 +152,7 @@ export default function Ordneransicht({
 
   const hinzufuegen = async () => {
     try {
-      const ort = await ordnerWaehlen();
+      const ort = await commands.ordnerWaehlen();
       if (ort !== null) await astAufnehmen(ort, null);
     } catch (e) {
       setFehler(fehlertext(e));
@@ -177,9 +162,9 @@ export default function Ordneransicht({
   /** Weist einem Ast, den es auf diesem Gerät nicht gibt, hier einen Ort zu. */
   const ortZuweisen = async (ast: string) => {
     try {
-      const ort = await ordnerWaehlen();
+      const ort = await commands.ordnerWaehlen();
       if (ort === null) return;
-      await astHinzufuegen(ort, ast, true);
+      await commands.astHinzufuegen(ort, ast, true);
       await liste("", true);
       geaendertMelden();
     } catch (e) {
@@ -188,7 +173,7 @@ export default function Ordneransicht({
   };
 
   const loesen = (ast: string) =>
-    astLoesen(ast)
+    commands.astLoesen(ast)
       .then(() => liste("", true))
       .then(() => setGewaehlt((g) => (g === ast ? null : g)))
       .catch((e) => setFehler(fehlertext(e)));
@@ -204,7 +189,7 @@ export default function Ordneransicht({
     setSpeichert(true);
     setFehler(null);
     try {
-      const regeln = ausZeilen(await regelnSpeichern(alsZeilen(entwurf)));
+      const regeln = ausZeilen(await commands.regelnSpeichern(alsZeilen(entwurf)));
       setGespeichert(regeln);
       setEntwurf(regeln);
       setOffenesEinlesen(true);
@@ -492,7 +477,7 @@ export default function Ordneransicht({
               laeuft={prueft === gewaehlt}
               gesperrt={prueft !== null}
               onPruefen={() => void pruefen(gewaehlt)}
-              onAbbrechen={() => void ordnerPruefenAbbrechen()}
+              onAbbrechen={() => void commands.ordnerPruefenAbbrechen()}
               onUnterordner={(name) => void eintauchen(`${gewaehlt}/${name}`)}
             />
           ) : (

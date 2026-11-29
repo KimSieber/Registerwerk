@@ -16,6 +16,12 @@ serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 # Auswahldialog des Systems für "Ordner hinzufügen" (v0.0.7)
 tauri-plugin-dialog = "2"
+# Vertrag zur Oberfläche aus Rust erzeugt (v0.1.7, Review A6-5d232aab):
+# Typen, Befehle, Parameter und Fehler in src/bindungen.ts. Vorabversionen,
+# deshalb genau festgelegt. tauri-specta verlangt specta genau in dieser Fassung.
+specta = { version = "=2.0.0-rc.28" }
+specta-typescript = { version = "=0.0.15" }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 
 # Schlüssel des Registers im Schlüsselbund von macOS (v0.1.0)
 [target.'cfg(target_os = "macos")'.dependencies]

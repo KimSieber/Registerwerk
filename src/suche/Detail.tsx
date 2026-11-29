@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { imFinderZeigen, originalOeffnen, seitentexte, type DateiDetails, type SeitenText, type Treffer } from "../api";
+import { commands, type DateiDetails, type SeitenText, type Treffer } from "../api";
 import { alsGroesse, alsZahl, alsZeitpunkt } from "../format";
 import { datumDe, ordnerVon, seitenVon, titelVon, vorschauSeite } from "./anzeige";
 import { lese, schreibe } from "./breiten";
@@ -48,13 +48,13 @@ export default function Detail({ treffer, seite, onSeite, details: d, fehler, pf
     if (!textOffen) return;
     const nr = ++textAnfrage.current;
     setTextFehler(null);
-    seitentexte(datei)
+    commands.seitentexte(datei)
       .then((t) => nr === textAnfrage.current && setTexte({ datei, seiten: t }))
       .catch((m) => nr === textAnfrage.current && setTextFehler(fehlertext(m)));
   }, [datei, textOffen]);
   const seitenText = texte?.datei === datei ? texte.seiten.find((t) => t.nr === seite) : undefined;
 
-  const aktion = async (f: () => Promise<void>, text: string) => {
+  const aktion = async (f: () => Promise<unknown>, text: string) => {
     setMeldung(null);
     try {
       await f();
@@ -64,8 +64,8 @@ export default function Detail({ treffer, seite, onSeite, details: d, fehler, pf
     }
   };
   const oeffnen = () =>
-    aktion(() => originalOeffnen(datei), d?.nur_online ? "Liegt nur online, die Dropbox lädt die Datei …" : "");
-  const zeigen = () => aktion(() => imFinderZeigen(datei), "");
+    aktion(() => commands.originalOeffnen(datei), d?.nur_online ? "Liegt nur online, die Dropbox lädt die Datei …" : "");
+  const zeigen = () => aktion(() => commands.imFinderZeigen(datei), "");
 
   // ⌘O öffnen, ⌥⌘R im Finder
   const kuerzel = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -221,7 +221,7 @@ function Zeile({ label, wert }: { label: string; wert: string | null | undefined
 function TextDerSeite({ t, pdf }: { t: SeitenText; pdf: boolean }) {
   const ocr = t.uebernommen && t.ocr_text !== null;
   const text = ocr ? t.ocr_text! : t.pdf_text;
-  const quelle = ocr ? "erkannt mit Tesseract" : !pdf ? "aus der Datei" : t.bildanteil >= 0.7 ? "eingebettet (Scan-App)" : "eingebettet";
+  const quelle = ocr ? "erkannt mit Tesseract" : !pdf ? "aus der Datei" : (t.bildanteil ?? 0) >= 0.7 ? "eingebettet (Scan-App)" : "eingebettet";
   const anderer = ocr ? t.pdf_text : t.ocr_text;
   return (
     <>

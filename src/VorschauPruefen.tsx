@@ -2,7 +2,7 @@
 // wählen, Seiten durchblättern, eingebetteten und erkannten Text vergleichen.
 // Die eigentliche Suche folgt in Stufe 2.
 import { useEffect, useState } from "react";
-import { DateiVorschau, Fall, SeitenText, dateienMitVorschau, seitentexte, vorschauUrl } from "./api";
+import { commands, DateiVorschau, Fall, SeitenText, vorschauUrl } from "./api";
 import { alsZahl } from "./format";
 import { fehlertext } from "./fehler";
 
@@ -27,7 +27,7 @@ export default function VorschauPruefen({ neuLaden }: { neuLaden: number }) {
   useEffect(() => {
     let gueltig = true;
     const warten = setTimeout(() => {
-      dateienMitVorschau(muster, nurOcr)
+      commands.dateienMitVorschau(muster, nurOcr)
         .then((l) => {
           if (!gueltig) return;
           setListe(l);
@@ -47,7 +47,7 @@ export default function VorschauPruefen({ neuLaden }: { neuLaden: number }) {
     let gueltig = true;
     setTexte([]);
     if (dateiId === undefined || !textZeigen) return;
-    seitentexte(dateiId)
+    commands.seitentexte(dateiId)
       .then((t) => gueltig && setTexte(t))
       .catch((e) => gueltig && setFehler(fehlertext(e)));
     return () => {

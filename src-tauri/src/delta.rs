@@ -16,7 +16,7 @@ use crate::konfig::{konfig_laden, pdfium_noetig, regeln_laden, register_ordner, 
 use crate::zustand::{DeltaStand, blockierend, vorgang};
 
 /// Antwort der Deltaprüfung für die Oberfläche.
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct DeltaAntwort {
     pub(crate) lauf: LaufErgebnis,
     pub(crate) uebersicht: DeltaUebersicht,
@@ -31,6 +31,7 @@ pub(crate) struct DeltaAntwort {
 /// er ohne `bestaetigt` nichts. Das Ergebnis trägt dann `probe` und nennt, was
 /// entfernt würde. Die Oberfläche fragt nach und ruft erneut mit `bestaetigt`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn dateibaum_einlesen(app: AppHandle, bestaetigt: bool) -> Antwort<LaufErgebnis> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
@@ -52,6 +53,7 @@ pub(crate) async fn dateibaum_einlesen(app: AppHandle, bestaetigt: bool) -> Antw
 /// anstehenden Schritte. Ändert nichts. Läuft gerade ein Vorgang, gibt es
 /// einen Fehler, die Oberfläche zeigt dann den letzten Stand.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn delta_pruefen(app: AppHandle) -> Antwort<DeltaAntwort> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
@@ -86,6 +88,7 @@ pub(crate) async fn delta_pruefen(app: AppHandle) -> Antwort<DeltaAntwort> {
 
 /// Hält die laufende Prüfung des Dateibaums an (v0.1.0).
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn pruefung_anhalten(app: AppHandle) -> Antwort<()> {
     blockierend(move || {
         app.state::<Belegung>().pruefung_anhalten();
@@ -96,6 +99,7 @@ pub(crate) async fn pruefung_anhalten(app: AppHandle) -> Antwort<()> {
 
 /// Die Dateien der letzten Deltaprüfung direkt in `ordner`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) fn delta_dateien(zustand: State<'_, DeltaStand>, ordner: String) -> Vec<DeltaDatei> {
     zustand.0.lock().ok().and_then(|d| d.as_ref().map(|d| d.dateien_in(&ordner))).unwrap_or_default()
 }
@@ -103,6 +107,7 @@ pub(crate) fn delta_dateien(zustand: State<'_, DeltaStand>, ordner: String) -> V
 /// Dateien der letzten Deltaprüfung nach Art, wahlweise nur in `ordner`
 /// samt Unterordnern. Höchstens 2.000, dazu die Gesamtzahl.
 #[tauri::command]
+#[specta::specta]
 pub(crate) fn delta_liste(
     zustand: State<'_, DeltaStand>,
     filter: registerwerk_core::ablauf::Filter,
@@ -120,6 +125,7 @@ pub(crate) fn delta_liste(
 /// führt sie durch alle Schritte. Entfernt nichts. Meldet den Fortschritt
 /// über `kanal`. Anhalten über `inhalte_abbrechen`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn verarbeiten(
     app: AppHandle,
     ausgeschlossen: Vec<String>,
@@ -166,6 +172,7 @@ pub(crate) async fn verarbeiten(
 /// Delta-Lauf: nicht weiter auf Dateien aus der Cloud warten, mit den
 /// vorhandenen weitermachen. Die übrigen bleiben offen.
 #[tauri::command]
+#[specta::specta]
 pub(crate) fn laden_ueberspringen(belegung: State<'_, Belegung>) {
     belegung.weiter_anfordern();
 }

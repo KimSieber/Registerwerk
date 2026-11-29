@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import logo from "../docs/icons/png-randlos/registerwerk_128.png";
 import {
+  commands,
   AppInfo,
   Fortschritt,
   FehlerZeile,
@@ -11,13 +12,8 @@ import {
   VorschauErgebnis,
   GEAENDERT,
   OnlineOrdner,
-  appInfo,
-  nurOnlineOrdner,
-  ordnerImFinder,
-  inhalteAbbrechen,
   inhalteLesen,
   ocrAusfuehren,
-  registerStand,
   textebeneSchreiben,
   vorschauenErzeugen,
 } from "./api";
@@ -62,7 +58,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
 
   const standLaden = useCallback(async () => {
     try {
-      setStand(await registerStand());
+      setStand(await commands.registerStand());
     } catch (e) {
       setFehler(fehlertext(e));
     }
@@ -71,7 +67,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
   // Beim Start und nach jedem Einlesen oder Speichern der Regeln (auch im Reiter „Ordner“)
   useEffect(() => {
     const laden = () =>
-      appInfo()
+      commands.appInfo()
         .then((i) => {
           setInfo(i);
           if (!i.konfig_fehler) void standLaden();
@@ -156,7 +152,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
 
   async function anhalten() {
     setHaelt(true);
-    await inhalteAbbrechen();
+    await commands.inhalteAbbrechen();
   }
 
   const bereit = info !== null && !info.konfig_fehler;
@@ -555,7 +551,7 @@ function NurOnlineHinweis({ lokal, online, vorschau = false }: { lokal: number; 
   useEffect(() => setOrdner(null), [online]);
   if (online === 0) return null;
   const laden = () =>
-    nurOnlineOrdner(vorschau)
+    commands.nurOnlineOrdner(vorschau)
       .then(setOrdner)
       .catch((e) => setFehler(fehlertext(e)));
   return (
@@ -581,7 +577,7 @@ function NurOnlineHinweis({ lokal, online, vorschau = false }: { lokal: number; 
               <span className="nur-online__zahl">{alsZahl(o.dateien)}</span>
               <button
                 className="knopf knopf--leise"
-                onClick={() => ordnerImFinder(o.ordner).catch((e) => setFehler(fehlertext(e)))}
+                onClick={() => commands.ordnerImFinder(o.ordner).catch((e) => setFehler(fehlertext(e)))}
               >
                 Im Finder
               </button>

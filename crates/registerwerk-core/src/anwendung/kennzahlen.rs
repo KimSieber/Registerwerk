@@ -13,7 +13,7 @@ use crate::verschluesselung::{self as vs, VerschluesselungStand};
 use crate::{register, Ergebnis, Fehler, Konfiguration, Regeln, Register};
 
 /// Kennzahlen des Registers für das Datenbank-Symbol.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct RegisterInfo {
     pub ordner: String,
     /// In diesem Ordner liegt ein Register.
@@ -47,7 +47,7 @@ pub struct RegisterInfo {
 /// Stand der Verschlüsselung, schnell und ohne das Register auszuwerten
 /// (v0.1.0): Dateiköpfe und, wenn die Index-Datenbank verschlüsselt ist,
 /// eine Seite mit dem hinterlegten Schlüssel.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct SchluesselStand {
     pub verschluesselung: VerschluesselungStand,
     pub schluessel_dauerhaft: bool,

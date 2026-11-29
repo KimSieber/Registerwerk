@@ -118,34 +118,67 @@ pub enum Fehler {
     KeinRegister,
 }
 
+/// Code eines Fehlers für die Oberfläche (v0.1.7): der Name der Variante
+/// von [`Fehler`], dazu [`Fehlercode::Allgemein`] für Fehler ohne eigene
+/// Variante. In TypeScript eine feste Liste von Texten: Ein falsch
+/// geschriebener Code fällt schon beim Übersetzen der Oberfläche auf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+pub enum Fehlercode {
+    Konfiguration,
+    EinAusgabe,
+    Datenbank,
+    Pdf,
+    SchluesselFehlt,
+    SchluesselFalsch,
+    Unverschluesselt,
+    SchluesselUngueltig,
+    VorgangLaeuft,
+    VorgangLaeuftAbwarten,
+    PruefungDauert,
+    OrdnerFehlt,
+    DateiFehlt,
+    AstFehlt,
+    PfadUnzulaessig,
+    NichtImRegister,
+    KeinOrdner,
+    Schluesselbund,
+    AstNameUngueltig,
+    AstVergeben,
+    PruefungAngehalten,
+    BestaetigungFalsch,
+    KeinRegister,
+    /// Fehler ohne eigene Variante, etwa aus Tauri oder dem System.
+    Allgemein,
+}
+
 impl Fehler {
-    /// Code des Fehlers für die Oberfläche (v0.1.7): der Name der Variante.
-    /// Die Oberfläche entscheidet nach dem Code, nie nach dem Text.
-    pub fn code(&self) -> &'static str {
+    /// Code des Fehlers für die Oberfläche. Die Oberfläche entscheidet nach
+    /// dem Code, nie nach dem Text.
+    pub fn code(&self) -> Fehlercode {
         match self {
-            Fehler::Konfiguration(_) => "Konfiguration",
-            Fehler::EinAusgabe(_) => "EinAusgabe",
-            Fehler::Datenbank(_) => "Datenbank",
-            Fehler::Pdf(_) => "Pdf",
-            Fehler::SchluesselFehlt => "SchluesselFehlt",
-            Fehler::SchluesselFalsch => "SchluesselFalsch",
-            Fehler::Unverschluesselt(_) => "Unverschluesselt",
-            Fehler::SchluesselUngueltig(_) => "SchluesselUngueltig",
-            Fehler::VorgangLaeuft => "VorgangLaeuft",
-            Fehler::VorgangLaeuftAbwarten => "VorgangLaeuftAbwarten",
-            Fehler::PruefungDauert => "PruefungDauert",
-            Fehler::OrdnerFehlt(_) => "OrdnerFehlt",
-            Fehler::DateiFehlt(_) => "DateiFehlt",
-            Fehler::AstFehlt(_) => "AstFehlt",
-            Fehler::PfadUnzulaessig(_) => "PfadUnzulaessig",
-            Fehler::NichtImRegister => "NichtImRegister",
-            Fehler::KeinOrdner => "KeinOrdner",
-            Fehler::Schluesselbund(_) => "Schluesselbund",
-            Fehler::AstNameUngueltig(_) => "AstNameUngueltig",
-            Fehler::AstVergeben(_) => "AstVergeben",
-            Fehler::PruefungAngehalten => "PruefungAngehalten",
-            Fehler::BestaetigungFalsch => "BestaetigungFalsch",
-            Fehler::KeinRegister => "KeinRegister",
+            Fehler::Konfiguration(_) => Fehlercode::Konfiguration,
+            Fehler::EinAusgabe(_) => Fehlercode::EinAusgabe,
+            Fehler::Datenbank(_) => Fehlercode::Datenbank,
+            Fehler::Pdf(_) => Fehlercode::Pdf,
+            Fehler::SchluesselFehlt => Fehlercode::SchluesselFehlt,
+            Fehler::SchluesselFalsch => Fehlercode::SchluesselFalsch,
+            Fehler::Unverschluesselt(_) => Fehlercode::Unverschluesselt,
+            Fehler::SchluesselUngueltig(_) => Fehlercode::SchluesselUngueltig,
+            Fehler::VorgangLaeuft => Fehlercode::VorgangLaeuft,
+            Fehler::VorgangLaeuftAbwarten => Fehlercode::VorgangLaeuftAbwarten,
+            Fehler::PruefungDauert => Fehlercode::PruefungDauert,
+            Fehler::OrdnerFehlt(_) => Fehlercode::OrdnerFehlt,
+            Fehler::DateiFehlt(_) => Fehlercode::DateiFehlt,
+            Fehler::AstFehlt(_) => Fehlercode::AstFehlt,
+            Fehler::PfadUnzulaessig(_) => Fehlercode::PfadUnzulaessig,
+            Fehler::NichtImRegister => Fehlercode::NichtImRegister,
+            Fehler::KeinOrdner => Fehlercode::KeinOrdner,
+            Fehler::Schluesselbund(_) => Fehlercode::Schluesselbund,
+            Fehler::AstNameUngueltig(_) => Fehlercode::AstNameUngueltig,
+            Fehler::AstVergeben(_) => Fehlercode::AstVergeben,
+            Fehler::PruefungAngehalten => Fehlercode::PruefungAngehalten,
+            Fehler::BestaetigungFalsch => Fehlercode::BestaetigungFalsch,
+            Fehler::KeinRegister => Fehlercode::KeinRegister,
         }
     }
 }

@@ -51,7 +51,7 @@ impl<B: Schluesselbund> Schluesselverwaltung<B> {
             return Ok(true);
         }
         {
-            let mut versucht = self.versucht.lock().unwrap_or_else(|e| e.into_inner());
+            let mut versucht = super::ohne_gift(self.versucht.lock());
             if versucht.iter().any(|o| o == ordner) {
                 return Ok(false);
             }
@@ -86,7 +86,7 @@ impl<B: Schluesselbund> Schluesselverwaltung<B> {
     pub fn entfernen(&self, ordner: &Path) -> Ergebnis<()> {
         self.bund.entfernen(ordner)?;
         vs::vergessen(ordner);
-        self.versucht.lock().unwrap_or_else(|e| e.into_inner()).retain(|o| o != ordner);
+        super::ohne_gift(self.versucht.lock()).retain(|o| o != ordner);
         Ok(())
     }
 }
@@ -221,12 +221,14 @@ mod tests {
     fn entfernen_raeumt_bund_und_arbeitsspeicher() {
         let tmp = tempfile::tempdir().unwrap();
         let v = Schluesselverwaltung::neu(Attrappe::default());
+        // Einmal gefragt, ohne Eintrag: Der Ordner steht im Merker
+        assert!(!v.laden(tmp.path()).unwrap());
         v.eingeben(tmp.path(), RICHTIG).unwrap();
         v.entfernen(tmp.path()).unwrap();
         assert_eq!(eintrag(&v, tmp.path()), None);
         assert!(!vs::hinterlegt(tmp.path()));
-        // Danach darf der Schlüsselbund wieder gefragt werden
+        // Entfernen löscht den Merker: Der Schlüsselbund wird wieder gefragt
         assert!(!v.laden(tmp.path()).unwrap());
-        assert_eq!(v.bund().gelesen.load(Ordering::SeqCst), 1);
+        assert_eq!(v.bund().gelesen.load(Ordering::SeqCst), 2);
     }
 }

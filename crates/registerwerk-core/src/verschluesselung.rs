@@ -162,7 +162,7 @@ fn schluessel_fuer(ordner: &Path) -> Option<Schluessel> {
 }
 
 /// Zustand einer Datei des Registers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Zustand {
     /// Gibt es nicht oder ist leer.
@@ -302,7 +302,7 @@ fn dateien(ordner: &Path) -> Ergebnis<Vec<PathBuf>> {
 }
 
 /// Stand der Verschlüsselung eines Registers.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct VerschluesselungStand {
     /// Zustand der Index-Datenbank. Sie wird als Letztes umgestellt.
     pub index: Option<Zustand>,
@@ -361,7 +361,7 @@ pub fn stand(ordner: &Path) -> Ergebnis<VerschluesselungStand> {
 }
 
 /// Ergebnis von [`umstellen`].
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct UmstellErgebnis {
     pub dauer_ms: u64,
     /// In diesem Lauf verschlüsselte Dateien und ihre Größe vorher.

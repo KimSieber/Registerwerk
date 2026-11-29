@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  dateiDetails,
-  sucheAngaben,
+  commands,
   sucheAufbauen,
-  suchen,
   type DateiDetails,
   type Fortschritt,
   type SuchErgebnis,
@@ -14,13 +12,11 @@ import { seitenVon } from "./anzeige";
 import Detail from "./Detail";
 import Ergebnis from "./Ergebnis";
 import Grossansicht from "./Grossansicht";
-import Suchfeld, { istLeer, LEERER_FILTER, type SuchFilter } from "./Suchfeld";
+import Suchfeld from "./Suchfeld";
+import { anfrageAus, istLeer, LEERER_FILTER, type SuchFilter } from "./filter";
 import Teiler from "./Teiler";
 import { begrenzen, DETAIL_STANDARD, ergebnisMin, lese, schreibe, type Ansicht } from "./breiten";
 import { fehlertext } from "../fehler";
-
-/** Höchstzahl der Treffer, die die Liste zeigt. */
-const MAX = 2000;
 
 /** Suchansicht (Stufe 2), aufgebaut wie Bilderwerk: Suchfeld, Raster oder Liste, Details rechts, Großansicht. */
 export default function Suche({ sichtbar }: { sichtbar: boolean }) {
@@ -51,7 +47,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
   // Angaben für die Filter, jedes Mal, wenn die Ansicht sichtbar wird
   useEffect(() => {
     if (!sichtbar) return;
-    sucheAngaben()
+    commands.sucheAngaben()
       .then(setAngaben)
       .catch((m) => setFehler(fehlertext(m)));
   }, [sichtbar, stand]);
@@ -67,15 +63,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
     }
     const nr = ++anfrage.current;
     const t = window.setTimeout(() => {
-      suchen({
-        text: filter.text,
-        von: filter.von.trim() || null,
-        bis: filter.bis.trim() || null,
-        endungen: filter.endungen,
-        ordner: filter.ordner || null,
-        nach_datum: filter.nachDatum,
-        max: MAX,
-      })
+      commands.suchen(anfrageAus(filter))
         .then((e) => {
           if (nr !== anfrage.current) return;
           setErgebnis(e);
@@ -101,7 +89,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
       return;
     }
     setSeite(treffer.beste_seite ?? 1);
-    dateiDetails(treffer.datei)
+    commands.dateiDetails(treffer.datei)
       .then((d) => {
         if (nr !== detailAnfrage.current) return;
         setDetails(d);

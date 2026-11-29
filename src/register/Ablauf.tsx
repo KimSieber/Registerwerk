@@ -1,20 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  commands,
   AblaufErgebnis,
   DeltaAntwort,
   DeltaDatei,
-  DeltaFilter,
+  Filter,
   GEAENDERT,
   Meldung,
   OrdnerZahl,
   Schritt,
-  deltaDateien,
-  deltaListe,
-  deltaPruefen,
-  pruefungAnhalten,
   geaendertMelden,
-  inhalteAbbrechen,
-  ladenUeberspringen,
   verarbeiten,
   Grund,
 } from "../api";
@@ -23,6 +18,7 @@ import { alsDauer, alsZahl, alsZeitpunkt } from "../format";
 import Verwaltung from "../Verwaltung";
 import { useTaetigkeit } from "../taetigkeit";
 import { fehlercode, fehlertext } from "../fehler";
+import * as auswahl from "./auswahl";
 
 /**
  * Reiter „Register“ (v0.0.8): ein klarer Ablauf. Beim Öffnen der Anwendung prüft Registerwerk im
@@ -81,7 +77,7 @@ export default function Ablauf({
   /** Rückfrage vor dem Entfernen vieler Einträge (v0.1.1) */
   const [entfernenFrage, setEntfernenFrage] = useState(false);
   /** Fenster mit Dateinamen: Art und wahlweise Ordner */
-  const [liste, setListe] = useState<{ filter: DeltaFilter; ordner: string | null; titel: string } | null>(null);
+  const [liste, setListe] = useState<{ filter: Filter; ordner: string | null; titel: string } | null>(null);
   // Eine Prüfung zur selben Zeit. Beim Start fragt React im Entwicklungsmodus doppelt.
   const pruefLauf = useRef(false);
   // Kommt während einer Prüfung ein neuer Anlass (etwa gespeicherte Regeln), wird danach noch
@@ -99,7 +95,7 @@ export default function Ablauf({
     onAenderungen({ prueft: true });
     setFehler(null);
     try {
-      const d = await deltaPruefen();
+      const d = await commands.deltaPruefen();
       setDelta(d);
       setAus(new Set());
       dateienCache.current = new Map();
@@ -165,35 +161,11 @@ export default function Ablauf({
     return m;
   }, [delta]);
 
-  // Gewählte Dateien: alle außer den ausgeschlossenen (Einträge in `aus` überschneiden sich nicht)
-  const gewaehlt = useMemo(() => {
-    if (!delta) return { dateien: 0, online: 0, entfernen: 0 };
-    let dateien = delta.uebersicht.dateien;
-    let online = delta.uebersicht.nur_online;
-    aus.forEach((p) => {
-      const o = ordner.get(p);
-      if (o) {
-        dateien -= o.dateien;
-        online -= o.nur_online;
-      } else {
-        dateien -= 1;
-        online -= dateienCache.current.get(p)?.nur_online ? 1 : 0;
-      }
-    });
-    if (ohneOnline) {
-      dateien -= online;
-      online = 0;
-    }
-    // Zu entfernen: alle außer den abgewählten (v0.1.1). Abgewählte Ordner zählen mit ihrem Bestand.
-    let entfernen = delta.lauf.entfernt + delta.lauf.reduziert;
-    aus.forEach((p) => {
-      const o = ordner.get(p);
-      if (o) entfernen -= o.entfernen;
-      else if (dateienCache.current.get(p)?.art === "entfernen") entfernen -= 1;
-    });
-    if (ohneEntfernen) entfernen = 0;
-    return { dateien, online, entfernen };
-  }, [delta, aus, ordner, ohneOnline, ohneEntfernen]);
+  // Gewählt: alles außer dem Abgewählten (auswahl.ts)
+  const gewaehlt = useMemo(
+    () => auswahl.gewaehlt(delta, ordner, dateienCache.current, aus, { ohneOnline, ohneEntfernen }),
+    [delta, aus, ordner, ohneOnline, ohneEntfernen],
+  );
 
   const starten = async () => {
     setLaeuft(true);
@@ -228,12 +200,11 @@ export default function Ablauf({
   const zuEntfernen = lauf ? lauf.entfernt + lauf.reduziert : 0;
   useTaetigkeit(prueft ? "Prüft den Dateibaum" : laeuft ? "Verarbeitet" : null);
   const nichtsZuTun = u && u.dateien === 0 && (delta?.nur_namen ?? 0) === 0 && zuEntfernen === 0;
-  const etwasGewaehlt = gewaehlt.dateien > 0 || (delta?.nur_namen ?? 0) > 0 || gewaehlt.entfernen > 0;
+  const etwasGewaehlt = auswahl.etwasGewaehlt(gewaehlt, delta?.nur_namen ?? 0);
   // Viele Einträge auf einmal: einmal nachfragen. Ein versehentlich auf „Aus“ gestellter Ordner
   // würde sonst mit einem Klick Text und Vorschauen entfernen (Kim, v0.1.1).
-  const ENTFERNEN_FRAGEN_AB = 100;
   const verarbeitenKlick = () => {
-    if (gewaehlt.entfernen > ENTFERNEN_FRAGEN_AB) setEntfernenFrage(true);
+    if (auswahl.nachfragen(gewaehlt)) setEntfernenFrage(true);
     else void starten();
   };
 
@@ -265,7 +236,7 @@ export default function Ablauf({
             </p>
           </div>
           {prueft ? (
-            <button className="knopf knopf--leise" onClick={() => void pruefungAnhalten()}>
+            <button className="knopf knopf--leise" onClick={() => void commands.pruefungAnhalten()}>
               <span className="kreisel" /> Prüfung anhalten
             </button>
           ) : (
@@ -402,7 +373,7 @@ export default function Ablauf({
               disabled={haelt}
               onClick={() => {
                 setHaelt(true);
-                void inhalteAbbrechen();
+                void commands.inhalteAbbrechen();
               }}
             >
               {haelt ? "Hält an …" : "Anhalten"}
@@ -462,7 +433,7 @@ function DateiFenster({
   titel,
   onSchliessen,
 }: {
-  filter: DeltaFilter;
+  filter: Filter;
   ordner: string | null;
   titel: string;
   onSchliessen: () => void;
@@ -470,7 +441,7 @@ function DateiFenster({
   const [daten, setDaten] = useState<[DeltaDatei[], number] | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   useEffect(() => {
-    deltaListe(filter, ordner)
+    commands.deltaListe(filter, ordner)
       .then(setDaten)
       .catch((e) => setFehler(fehlertext(e)));
   }, [filter, ordner]);
@@ -515,7 +486,7 @@ function DateiFenster({
                     {filter !== "namen" && d.art === "neu" && <span className="baum__marke baum__marke--neu">neu</span>}
                     {d.art === "geaendert" && <span className="baum__marke">geändert</span>}
                     {d.art === "offen" && <span className="baum__marke baum__marke--leise">offen</span>}
-                    {d.art === "entfernen" && <EntfernenMarke grund={d.grund} />}
+                    {d.art === "entfernen" && <EntfernenMarke grund={d.grund ?? undefined} />}
                     {d.nur_online && <span className="baum__marke baum__marke--online">☁ nur online</span>}
                   </span>
                 </div>
@@ -557,7 +528,7 @@ type BaumProps = {
   ohneEntfernen: boolean;
 };
 
-type Zeigen = (filter: DeltaFilter, ordner: string | null, titel: string) => void;
+type Zeigen = (filter: Filter, ordner: string | null, titel: string) => void;
 
 function Baum({ ordner, aus, setAus, cache, zeigen, ohneOnline, ohneEntfernen }: BaumProps) {
   const kinder = useMemo(() => {
@@ -579,17 +550,7 @@ function Baum({ ordner, aus, setAus, cache, zeigen, ohneOnline, ohneEntfernen }:
     return s;
   });
 
-  const umschalten = (pfad: string) => {
-    const n = new Set(aus);
-    if (n.has(pfad)) {
-      n.delete(pfad);
-    } else {
-      // Ausgeschlossene darunter gehen im Ordner auf
-      [...n].forEach((p) => p.startsWith(pfad + "/") && n.delete(p));
-      n.add(pfad);
-    }
-    setAus(n);
-  };
+  const umschalten = (pfad: string) => setAus(auswahl.umschalten(aus, pfad));
 
   return (
     <div className="baum" role="tree">
@@ -647,23 +608,11 @@ function Knoten({
   const [dateien, setDateien] = useState<DeltaDatei[] | null>(null);
   const selbstAus = aus.has(o.pfad);
   const gewaehlt = !vorfahrAus && !selbstAus;
-  // Ordner nur mit Dateien nur mit Namen: kommen immer ins Register, nichts zu wählen (v0.1.1)
-  const nurName = o.dateien === 0 && o.entfernen === 0;
-  // Was im Ordner noch zu wählen ist: ohne „nur online“ fallen diese Dateien weg, mit „Diesmal
-  // behalten“ das zu Entfernende (v0.1.3). Bleibt nichts, ist der Ordner nicht angehakt, sonst
-  // mit einem der Schalter nur zum Teil.
-  const wahlbar = (ohneOnline ? o.dateien - o.nur_online : o.dateien) + (ohneEntfernen ? 0 : o.entfernen);
-  const nichtsWahlbar = wahlbar === 0;
-  const teils =
-    gewaehlt &&
-    !nichtsWahlbar &&
-    ([...aus].some((p) => p.startsWith(o.pfad + "/")) ||
-      (ohneOnline && o.nur_online > 0) ||
-      (ohneEntfernen && o.entfernen > 0));
+  const h = auswahl.haken(o, aus, vorfahrAus, { ohneOnline, ohneEntfernen });
 
   useEffect(() => {
     if (auf && dateien === null) {
-      deltaDateien(o.pfad)
+      commands.deltaDateien(o.pfad)
         .then((d) => {
           d.forEach((x) => cache.set(x.pfad, x));
           setDateien(d);
@@ -685,15 +634,10 @@ function Knoten({
         <button className="baum__pfeil" onClick={klappen} aria-label={auf ? "Zuklappen" : "Aufklappen"}>
           {auf ? "▾" : "▸"}
         </button>
-        {nurName ? (
+        {h.nurName ? (
           <Haken an fest onClick={() => {}} />
         ) : (
-          <Haken
-            an={gewaehlt && !nichtsWahlbar}
-            teils={teils}
-            gesperrt={vorfahrAus || nichtsWahlbar}
-            onClick={() => umschalten(o.pfad)}
-          />
+          <Haken an={h.an} teils={h.teils} gesperrt={h.gesperrt} onClick={() => umschalten(o.pfad)} />
         )}
         <span className="baum__name" onClick={klappen}>
           {name(o.pfad)}
@@ -789,7 +733,7 @@ function Knoten({
               </span>
               <span className="baum__zahlen">
                 {d.art === "entfernen" ? (
-                  <EntfernenMarke grund={d.grund} />
+                  <EntfernenMarke grund={d.grund ?? undefined} />
                 ) : d.schritte === 0 ? (
                   <span
                     className="baum__marke baum__marke--name"
@@ -1014,7 +958,7 @@ function NichtWarten() {
       title="Mit den vorhandenen Dateien weitermachen. Die übrigen bleiben offen für den nächsten Lauf."
       onClick={() => {
         setGeklickt(true);
-        void ladenUeberspringen();
+        void commands.ladenUeberspringen();
       }}
     >
       {geklickt ? "Geht weiter …" : "Nicht warten, weiter"}

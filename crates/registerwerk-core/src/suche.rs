@@ -75,7 +75,7 @@ const G_KOMPAKT: f64 = 0.7;
 const G_UNSCHARF: f64 = 0.5;
 
 /// Eine Suchanfrage.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 pub struct Anfrage {
     pub text: String,
     /// Dokumentdatum von, als `JJJJ`, `JJJJ-MM` oder `JJJJ-MM-TT`.
@@ -96,7 +96,7 @@ pub struct Anfrage {
 }
 
 /// Ein Dokument in der Trefferliste.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct Treffer {
     pub datei: i64,
     pub pfad: String,
@@ -115,7 +115,7 @@ pub struct Treffer {
     pub unscharf: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct SuchErgebnis {
     pub treffer: Vec<Treffer>,
     /// Alle passenden Dokumente, auch jenseits von `max`.
@@ -130,7 +130,7 @@ pub struct SuchErgebnis {
 }
 
 /// Ergebnis eines Aufbaus oder einer Aktualisierung des Index.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct SucheAufbau {
     pub dateien: u64,
     pub seiten: u64,
@@ -563,14 +563,14 @@ impl Register {
 }
 
 /// Ein Wert mit seiner Anzahl, etwa ein Ordner und die Zahl seiner Dateien.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct Zaehler {
     pub wert: String,
     pub anzahl: u64,
 }
 
 /// Angaben für die Filter der Suche.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct SucheAngaben {
     pub dateien: u64,
     /// Dateien, deren Suchindex fehlt oder veraltet ist.
@@ -585,7 +585,7 @@ pub struct SucheAngaben {
 }
 
 /// Angaben zu einer Datei für den Detailbereich.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct DateiDetails {
     pub id: i64,
     pub pfad: String,

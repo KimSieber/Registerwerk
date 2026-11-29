@@ -411,7 +411,7 @@ pub struct TextebeneAuftrag {
     pub seiten: Vec<u32>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct TextebeneErgebnis {
     pub dauer_ms: u64,
     pub probelauf: bool,
@@ -434,7 +434,7 @@ pub struct TextebeneErgebnis {
 }
 
 /// Stand der Textebene im Register.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct TextebeneStand {
     pub dateien_ausstehend: u64,
     pub seiten_ausstehend: u64,

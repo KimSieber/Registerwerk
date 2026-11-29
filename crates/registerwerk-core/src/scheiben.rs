@@ -26,7 +26,7 @@ pub fn dateiname(nr: i64) -> String {
     format!("vorschau-{nr:04}.db")
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct ScheibeZeile {
     pub nr: i64,
     pub datei: String,
@@ -36,7 +36,7 @@ pub struct ScheibeZeile {
 }
 
 /// Ergebnis von [`Register::scheiben_aufteilen`].
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct AufteilErgebnis {
     pub dauer_ms: u64,
     /// Dateien und Bilder, die in eine andere Scheibe gewandert sind.
@@ -58,7 +58,7 @@ const VERDICHTEN: &str = "verdichten:";
 const PAKET: u64 = 16_000_000;
 
 /// Kennzahlen zu den Vorschauen.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct VorschauStand {
     pub pdfs: u64,
     /// PDFs, deren Vorschauen zum aktuellen Stand der Datei vorliegen.
@@ -75,7 +75,7 @@ pub struct VorschauStand {
 }
 
 /// Eine Seite mit Vorschau, für die Anzeige.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct VorschauSeite {
     pub nr: u32,
     pub breite: u32,
@@ -84,7 +84,7 @@ pub struct VorschauSeite {
 }
 
 /// Eine Datei mit ihren Vorschauen, für die Anzeige.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct DateiVorschau {
     pub id: i64,
     pub pfad: String,

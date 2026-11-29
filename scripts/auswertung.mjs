@@ -1,11 +1,12 @@
 // Auswertung der Ausgaben von `npm test` und `npm run pruefen` (Build, cargo test,
-// cargo llvm-cov) zu einer Zusammenfassung auf einen Blick. Nach dem Vorbild von
+// cargo llvm-cov, Vitest) zu einer Zusammenfassung auf einen Blick. Nach dem Vorbild von
 // Stellwerk. Reine Funktionen, getestet in auswertung.test.mjs. Das Starten der
 // Befehle übernimmt pruefen.mjs.
 //
 // Grenze der Abdeckung (v0.1.2, Kim): je Datei mindestens 90 % der Zeilen und
 // 90 % der Funktionen. 100 % ist kein Ziel. Ausnahmen nur mit Grund in
 // scripts/abdeckung-ausnahmen.json. Unter der Grenze ist die Prüfung rot.
+// Seit v0.1.7 gilt sie auch für die Dateien der Oberfläche, die Vitest misst.
 
 /** Farb- und Steuerzeichen (ANSI) entfernen, auch die Zeichensatz-Umschaltung der
  *  Rust-Testprogramme (`\x0f` unter Linux, `ESC ( B` auf dem Mac). */
@@ -126,6 +127,55 @@ export function grenzePruefen(jeDatei, abdeckung, ausnahmen = []) {
   return { verstoesse, hinweise };
 }
 
+/** Pfad relativ zum Projektordner `wurzel`, mit `/` auch unter Windows. */
+function relativ(pfad, wurzel) {
+  const p = String(pfad ?? "").replace(/\\/g, "/");
+  const w = String(wurzel ?? "").replace(/\\/g, "/").replace(/\/?$/, "/");
+  return wurzel && p.startsWith(w) ? p.slice(w.length) : p;
+}
+
+/**
+ * Bericht von Vitest (`--reporter=json`, v0.1.7). Fehlgeschlagene Tests mit Datei und Namen.
+ * Eine Testdatei, die nicht lädt, zählt als Fehler mit ihrer ersten Meldungszeile. Ohne Bericht
+ * `null`.
+ */
+export function oberflaecheAuswerten(bericht, wurzel = "") {
+  if (!bericht || typeof bericht !== "object") return null;
+  const fehlgeschlagen = [];
+  let dateifehler = 0;
+  for (const datei of bericht.testResults ?? []) {
+    const name = relativ(datei.name, wurzel);
+    const fehler = (datei.assertionResults ?? []).filter((a) => a.status === "failed");
+    for (const a of fehler) fehlgeschlagen.push([name, ...(a.ancestorTitles ?? []), a.title].join(" › "));
+    if (fehler.length === 0 && datei.status === "failed") {
+      dateifehler += 1;
+      fehlgeschlagen.push(`${name}: ${String(datei.message ?? "").trim().split("\n")[0] || "lädt nicht"}`);
+    }
+  }
+  return {
+    bestanden: bericht.numPassedTests ?? 0,
+    fehler: bericht.numFailedTests ?? 0,
+    ignoriert: (bericht.numPendingTests ?? 0) + (bericht.numTodoTests ?? 0),
+    dateifehler,
+    fehlgeschlagen,
+  };
+}
+
+/**
+ * Abdeckung der Oberfläche aus `coverage-summary.json` von Vitest (v0.1.7): gesamt und je Datei,
+ * Namen relativ zum Projektordner wie `src/fehler.ts`. Ohne Bericht `null`.
+ */
+export function abdeckungOberflaeche(summary, wurzel = "") {
+  if (!summary?.total) return null;
+  const p = (eintrag, art) => eintrag?.[art]?.pct ?? null;
+  const jeDatei = Object.entries(summary)
+    .filter(([name]) => name !== "total")
+    .map(([name, e]) => ({ name: relativ(name, wurzel), zeilen: p(e, "lines"), funktionen: p(e, "functions") }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const t = summary.total;
+  return { gesamt: { zeilen: p(t, "lines"), funktionen: p(t, "functions"), zweige: p(t, "branches") }, jeDatei };
+}
+
 /** TypeScript-Fehler aus dem Build (`datei(z,s): error TS…`). */
 export function buildAuswerten(roh) {
   return [...ohneFarben(roh).matchAll(/^(.+: error TS\d+: .+)$/gm)].map((m) => m[1].trim());
@@ -139,9 +189,13 @@ const AUS = "\x1b[0m";
 
 const pz = (p) => (p === null || p === undefined ? "–" : `${p} %`);
 
+/** Breite der Namen in der Zusammenfassung */
+const BREITE = 20;
+
 /**
- * Zusammenfassung als Text. `teile`: je vorhandenem Teil (`build`, `rust`) Exit-Code
- * und Ausgabe. `logs`: Protokolldatei je Teil. `mitAbdeckung`: Lauf mit llvm-cov.
+ * Zusammenfassung als Text. `teile`: je vorhandenem Teil (`build`, `rust`, `huelle`,
+ * `oberflaeche`) Exit-Code und Ausgabe, bei `oberflaeche` statt der Ausgabe `bericht` (JSON von
+ * Vitest), `abdeckung` (coverage-summary.json) und `wurzel` (Projektordner). `logs`: Protokolldatei je Teil. `mitAbdeckung`: Lauf mit llvm-cov.
  * `ausnahmen`: mit einer Liste (auch leer) wird die Grenze geprüft, ohne nicht
  * (Lauf mit Filter oder einzelnem Paket).
  */
@@ -150,7 +204,7 @@ export function zusammenfassen(teile, logs, { farbe = false, mitAbdeckung = fals
   const fehlerListe = [];
   const f = (ok, text) => (farbe ? `${ok ? GRUEN : ROT}${text}${AUS}` : text);
   const leise = (text) => (farbe ? `${LEISE}${text}${AUS}` : text);
-  const teil = (ok, name, text) => zeilen.push(f(ok, `${name.padEnd(16)} ${ok ? "✓" : "✗"}  ${text}`.trimEnd()));
+  const teil = (ok, name, text) => zeilen.push(f(ok, `${name.padEnd(BREITE)} ${ok ? "✓" : "✗"}  ${text}`.trimEnd()));
 
   if (teile.build) {
     const tsFehler = buildAuswerten(teile.build.ausgabe);
@@ -174,18 +228,65 @@ export function zusammenfassen(teile, logs, { farbe = false, mitAbdeckung = fals
   );
   if (!testsOk) fehlerListe.push(["Rust", r.fehlgeschlagen, logs.rust]);
 
+  // Tests der Hülle ohne Messung (v0.1.7, nur `npm run pruefen`)
+  if (teile.huelle) {
+    const h = rustAuswerten(teile.huelle.ausgabe);
+    const n = h.bestanden + h.fehler;
+    const ok = teile.huelle.code === 0 && n > 0 && h.fehler === 0;
+    teil(
+      ok,
+      "Tests der Hülle",
+      h.kompilierfehler ? "Kompilierfehler" : n > 0 ? `${h.bestanden} von ${n} bestanden` : "keine Ergebnisse gefunden",
+    );
+    if (!ok) fehlerListe.push(["Hülle", h.fehlgeschlagen, logs.huelle]);
+  }
+
+  // Tests der Oberfläche mit Vitest (v0.1.7)
+  const o = teile.oberflaeche ? oberflaecheAuswerten(teile.oberflaeche.bericht, teile.oberflaeche.wurzel) : null;
+  let oberflaecheOk = false;
+  if (teile.oberflaeche) {
+    const n = o ? o.bestanden + o.fehler : 0;
+    const ok = teile.oberflaeche.code === 0 && o !== null && n > 0 && o.fehler === 0 && o.dateifehler === 0;
+    const zusatz = o && o.ignoriert > 0 ? `, ${o.ignoriert} übersprungen` : "";
+    const dateien = o && o.dateifehler > 0 ? `, ${o.dateifehler} ${o.dateifehler === 1 ? "Datei lädt" : "Dateien laden"} nicht` : "";
+    teil(
+      ok,
+      "Tests der Oberfläche",
+      !o
+        ? "kein Bericht"
+        : n > 0 || o.dateifehler > 0
+          ? `${o.bestanden} von ${n} bestanden${o.fehler > 0 ? `, ${o.fehler} fehlgeschlagen` : ""}${dateien}${zusatz}`
+          : "keine Ergebnisse gefunden",
+    );
+    oberflaecheOk = ok;
+    if (!ok) fehlerListe.push(["Oberfläche", o?.fehlgeschlagen ?? [], logs.oberflaeche]);
+  }
+
   if (mitAbdeckung) {
     const a = r.abdeckung;
     zeilen.push(
-      `${"Abdeckung".padEnd(16)} ·  ${
+      `${"Abdeckung".padEnd(BREITE)} ·  ${
         a ? `Zeilen ${pz(a.zeilen)} · Funktionen ${pz(a.funktionen)} · Regionen ${pz(a.regionen)}` : "nicht ermittelt"
       }`,
     );
     for (const p of r.jePaket) {
       zeilen.push(leise(`  ${p.name.padEnd(22)} Zeilen ${pz(p.zeilen).padStart(7)} · Funktionen ${pz(p.funktionen).padStart(7)}`));
     }
+    // Abdeckung der Oberfläche (v0.1.7)
+    const ao = teile.oberflaeche ? abdeckungOberflaeche(teile.oberflaeche.abdeckung, teile.oberflaeche.wurzel) : null;
+    if (teile.oberflaeche) {
+      zeilen.push(
+        `${"Abdeckung Oberfläche".padEnd(BREITE)} ·  ${
+          ao
+            ? `Zeilen ${pz(ao.gesamt.zeilen)} · Funktionen ${pz(ao.gesamt.funktionen)} · Zweige ${pz(ao.gesamt.zweige)}`
+            : "nicht ermittelt"
+        }`,
+      );
+      // Grüne Tests ohne Messung: die Grenze ließe sich nicht prüfen
+      if (!ao && oberflaecheOk) fehlerListe.push(["Abdeckung Oberfläche", ["nicht ermittelt"], logs.oberflaeche]);
+    }
     if (a && ausnahmen) {
-      const g = grenzePruefen(r.jeDatei, a, ausnahmen);
+      const g = grenzePruefen([...r.jeDatei, ...(ao?.jeDatei ?? [])], a, ausnahmen);
       const ok = g.verstoesse.length === 0;
       const eigene = ausnahmen.length > 0 ? `, ${ausnahmen.length} ${ausnahmen.length === 1 ? "Ausnahme" : "Ausnahmen"}` : "";
       teil(ok, `Grenze ${GRENZE} %`, ok ? `alle Dateien${eigene}` : `${g.verstoesse.length} unter der Grenze`);

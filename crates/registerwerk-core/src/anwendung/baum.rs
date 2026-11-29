@@ -13,7 +13,7 @@ use crate::dateibaum::{relativ_normalisieren, unterordner, OrdnerEintrag};
 use crate::{register, regeln_laden, Ergebnis, Konfiguration, Register};
 
 /// Ein Ordner im Baum der Regeln.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct BaumEintrag {
     pub name: String,
     pub pfad: String,

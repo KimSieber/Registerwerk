@@ -20,7 +20,7 @@ use crate::{Ergebnis, Fehler};
 pub const DATEINAME: &str = "regeln.toml";
 
 /// Behandlung eines Ordners (Konzept, Abschnitt 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Stufe {
     /// Bekannte Formate mit Text, Vorschau und OCR. Alles andere wird
@@ -44,7 +44,7 @@ impl Stufe {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 struct RegelDatei {
     #[serde(default)]

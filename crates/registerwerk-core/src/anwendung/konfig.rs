@@ -41,10 +41,10 @@ pub struct Geladen {
     pub umgestellt: bool,
 }
 
-fn sperren() -> Ergebnis<std::sync::MutexGuard<'static, ()>> {
-    // Eine Panik beim Schreiben lässt die Sperre vergiftet zurück. Die Datei
-    // selbst wird nur in einem Schritt ersetzt, weiterarbeiten ist sicher.
-    Ok(SCHREIBEN.lock().unwrap_or_else(|e| e.into_inner()))
+/// Eine Panik beim Schreiben lässt die Sperre vergiftet zurück. Die Datei
+/// selbst wird nur in einem Schritt ersetzt, weiterarbeiten ist sicher.
+fn sperren() -> std::sync::MutexGuard<'static, ()> {
+    super::ohne_gift(SCHREIBEN.lock())
 }
 
 /// Ordner des Registers: aus der Konfiguration, sonst der Datenordner.
@@ -69,7 +69,7 @@ pub fn laden(umgebung: &Umgebung) -> Ergebnis<Geladen> {
     let datei = match &umgebung.datei {
         Some(datei) => datei.clone(),
         None => {
-            let _sperre = sperren()?;
+            let _sperre = sperren();
             let ordner = umgebung
                 .konfig_ordner
                 .clone()
@@ -89,7 +89,7 @@ pub fn laden(umgebung: &Umgebung) -> Ergebnis<Geladen> {
         return Ok(Geladen { datei, konfig, umgestellt: false });
     }
 
-    let _sperre = sperren()?;
+    let _sperre = sperren();
     // Ein anderer Aufruf kann inzwischen fertig sein
     let mut konfig = Konfiguration::laden(&datei)?;
     if konfig.geraet.trim().is_empty() {
@@ -119,7 +119,7 @@ pub fn aendern<T>(
     aenderung: impl FnOnce(&mut Konfiguration) -> Ergebnis<T>,
 ) -> Ergebnis<(Geladen, T)> {
     let geladen = laden(umgebung)?;
-    let _sperre = sperren()?;
+    let _sperre = sperren();
     let mut konfig = Konfiguration::laden(&geladen.datei)?;
     let ergebnis = aenderung(&mut konfig)?;
     konfig.speichern(&geladen.datei)?;
@@ -155,6 +155,8 @@ mod tests {
         assert_eq!(g.konfig.geraet, "Testgerät");
         assert!(!g.umgestellt);
         assert_eq!(Konfiguration::laden(&g.datei).unwrap().geraet, "Testgerät");
+        // Ohne eigene Angabe liegt das Register im Datenordner
+        assert_eq!(register_ordner(&umgebung(tmp.path()), &g.konfig).unwrap(), tmp.path().join("daten"));
     }
 
     #[test]
@@ -215,6 +217,42 @@ mod tests {
         let text = std::fs::read_to_string(&datei).unwrap();
         assert!(!text.contains("cloud_ordner") && !text.contains("verzeichnisse"), "{text}");
         assert!(!laden(&u).unwrap().umgestellt);
+    }
+
+    /// Umstellung mit einem Register aus der Zeit vor den Ästen: Pfade
+    /// bekommen den Namen des Astes, der Suchindex wird neu aufgebaut.
+    #[test]
+    fn stellt_vorhandenes_register_auf_aeste_um() {
+        use crate::{Regeln, Stufe};
+        let tmp = tempfile::tempdir().unwrap();
+        let cloud = tmp.path().join("Dropbox");
+        std::fs::create_dir_all(cloud.join("Archiv")).unwrap();
+        std::fs::write(cloud.join("Archiv/Rechnung.txt"), b"Text").unwrap();
+        let daten = tmp.path().join("daten");
+        // Stand von v0.0.6: Regeln und Pfade ohne Ast
+        let mut regeln = Regeln::default();
+        regeln.setzen("Archiv", Some(Stufe::Voll)).unwrap();
+        regeln.speichern(&daten).unwrap();
+        {
+            let mut r = Register::oeffnen(&daten).unwrap();
+            let mut ohne_ast = Konfiguration::mit_ast("Archiv", &cloud.join("Archiv"));
+            ohne_ast.geraet = "Alt".into();
+            crate::dateibaum_einlesen(&ohne_ast, &Regeln::voll(&["Archiv"]), &mut r, true).unwrap();
+            r.sql_ausfuehren("DELETE FROM ordner_gesehen").unwrap();
+        }
+        let datei = tmp.path().join(DATEINAME);
+        std::fs::write(
+            &datei,
+            format!("geraet = \"Alt\"\ncloud_ordner = {:?}\nverzeichnisse = [\"Archiv\"]\n", cloud.display().to_string()),
+        )
+        .unwrap();
+        let u = Umgebung { datei: Some(datei), ..umgebung(tmp.path()) };
+        assert!(laden(&u).unwrap().umgestellt);
+        let r = Register::oeffnen_lesend(&daten).unwrap();
+        assert_eq!(r.merkmal("pfade_mit_ast").unwrap().as_deref(), Some("Dropbox"));
+        // Der Suchindex kennt den neuen Pfad
+        let treffer = r.suchen(&crate::Anfrage { text: "Rechnung".into(), ..Default::default() }).unwrap();
+        assert_eq!(treffer.treffer.iter().map(|t| t.pfad.as_str()).collect::<Vec<_>>(), ["Dropbox/Archiv/Rechnung.txt"]);
     }
 
     #[test]

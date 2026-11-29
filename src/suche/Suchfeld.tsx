@@ -2,22 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SucheAngaben } from "../api";
 import { alsZahl } from "../format";
 import OrdnerWahl from "./OrdnerWahl";
-
-export interface SuchFilter {
-  text: string;
-  von: string;
-  bis: string;
-  endungen: string[];
-  ordner: string;
-  nachDatum: boolean;
-}
-
-export const LEERER_FILTER: SuchFilter = { text: "", von: "", bis: "", endungen: [], ordner: "", nachDatum: false };
-
-/** true, wenn weder Suchwort noch Filter gesetzt sind */
-export function istLeer(f: SuchFilter) {
-  return !f.text.trim() && !f.von.trim() && !f.bis.trim() && f.endungen.length === 0 && !f.ordner;
-}
+import { istLeer, LEERER_FILTER, type SuchFilter } from "./filter";
 
 interface Props {
   filter: SuchFilter;

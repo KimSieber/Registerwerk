@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Fortschritt,
-  SchluesselStand,
-  UmstellErgebnis,
-  inhalteAbbrechen,
-  registerVerschluesseln,
-  schluesselEingeben,
-  schluesselEntfernen,
-  schluesselStand,
-} from "./api";
+import { commands, Fortschritt, SchluesselStand, UmstellErgebnis, registerVerschluesseln } from "./api";
 import { alsDauer, alsGroesse, alsZahl } from "./format";
 import { fehlertext } from "./fehler";
-
-/** Zählt die Hex-Zeichen einer Eingabe, Leerzeichen und Bindestriche zählen nicht. */
-function zeichen(text: string) {
-  return text.replace(/[\s-]/g, "").length;
-}
+import { aktuelleDatei, anzeige, prozent, SCHLUESSEL_ZEICHEN, vollstaendig, zeichen } from "./schluesselstand";
 
 /**
  * Eingabefeld für den Schlüssel: verdeckt, ohne Autovervollständigung, mit Zähler der Zeichen.
@@ -41,10 +28,12 @@ function SchluesselFeld(props: {
         value={props.wert}
         disabled={props.gesperrt}
         onChange={(e) => props.setWert(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && n === 64 && props.beiEnter()}
+        onKeyDown={(e) => e.key === "Enter" && n === SCHLUESSEL_ZEICHEN && props.beiEnter()}
         placeholder="64 Zeichen 0–9, a–f"
       />
-      <span className={`leise schluessel__zaehler ${n === 64 ? "ok" : ""}`}>{n} von 64 Zeichen</span>
+      <span className={`leise schluessel__zaehler ${n === SCHLUESSEL_ZEICHEN ? "ok" : ""}`}>
+        {n} von {SCHLUESSEL_ZEICHEN} Zeichen
+      </span>
     </label>
   );
 }
@@ -62,7 +51,7 @@ export function SchluesselEingabe(props: { stand: SchluesselStand; fertig: () =>
     setArbeitet(true);
     setFehler(null);
     try {
-      await schluesselEingeben(wert);
+      await commands.schluesselEingeben(wert);
       setWert("");
       props.fertig();
     } catch (e) {
@@ -94,7 +83,7 @@ export function SchluesselEingabe(props: { stand: SchluesselStand; fertig: () =>
       />
       {fehler && <p className="achtung">{fehler}</p>}
       <div className="registerinfo__knoepfe">
-        <button className="knopf" disabled={arbeitet || zeichen(wert) !== 64} onClick={() => void speichern()}>
+        <button className="knopf" disabled={arbeitet || !vollstaendig(wert)} onClick={() => void speichern()}>
           {arbeitet && <span className="kreisel" />}
           Prüfen und speichern
         </button>
@@ -138,7 +127,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
   // Eigener, schneller Stand: nur Dateiköpfe, unabhängig von den Kennzahlen des Registers
   const [stand, setStand] = useState<SchluesselStand | null>(null);
   const neuLaden = useCallback(() => {
-    schluesselStand()
+    commands.schluesselStand()
       .then(setStand)
       .catch((e) => setFehler(fehlertext(e)));
   }, []);
@@ -161,7 +150,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
     setArbeitet(true);
     setFehler(null);
     try {
-      await schluesselEingeben(wert);
+      await commands.schluesselEingeben(wert);
       setWert("");
       // Schlüssel hinterlegt, Register noch unverschlüsselt: Die Anwendung ist jetzt gesperrt und
       // zeigt nach dem Neuladen die Sperre mit Schritt 2 (v0.1.4)
@@ -197,7 +186,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
   const entfernen = async () => {
     setFehler(null);
     try {
-      await schluesselEntfernen();
+      await commands.schluesselEntfernen();
       setEntfernenFragen(false);
       // Alle Ansichten lesen neu und zeigen die Eingabe
       window.location.reload();
@@ -206,21 +195,14 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
     }
   };
 
-  // Nach einem vollständigen Lauf ist nichts mehr offen, auch bevor der neue Stand da ist
-  const offen = ergebnis && !ergebnis.abgebrochen ? 0 : v.unverschluesselt;
-  const fertig = v.dateien > 0 && offen === 0;
+  const a = anzeige(v, ergebnis);
+  const offen = a.offen;
 
   return (
     <div className="registerinfo__frage verschluesselung">
       <h4>
         Verschlüsselung{" "}
-        {fertig ? (
-          <span className="marke marke--gut">verschlüsselt</span>
-        ) : v.verschluesselt > 0 ? (
-          <span className="marke marke--warnung">teilweise</span>
-        ) : (
-          <span className="marke marke--warnung">unverschlüsselt</span>
-        )}
+        <span className={`marke ${a.marke === "verschlüsselt" ? "marke--gut" : "marke--warnung"}`}>{a.marke}</span>
       </h4>
 
       {stellt ? (
@@ -228,14 +210,14 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
           <p>
             <span className="kreisel" /> <b>Register wird verschlüsselt.</b>{" "}
             {fortschritt
-              ? `Datei ${alsZahl(Math.min(fortschritt.erledigt + 1, fortschritt.gesamt))} von ${alsZahl(fortschritt.gesamt)}`
+              ? `Datei ${alsZahl(aktuelleDatei(fortschritt))} von ${alsZahl(fortschritt.gesamt)}`
               : "Startet …"}
             {fortschritt && fortschritt.datei && <span className="leise"> · {fortschritt.datei}</span>}
           </p>
           <div className="fortschritt-balken">
             <span
               style={{
-                width: `${fortschritt && fortschritt.gesamt > 0 ? (fortschritt.erledigt / fortschritt.gesamt) * 100 : 0}%`,
+                width: `${prozent(fortschritt)}%`,
               }}
             />
           </div>
@@ -248,7 +230,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
               disabled={haelt}
               onClick={() => {
                 setHaelt(true);
-                void inhalteAbbrechen();
+                void commands.inhalteAbbrechen();
               }}
             >
               {haelt ? "Hält nach dieser Datei an …" : "Anhalten"}
@@ -301,7 +283,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
             </p>
           )}
 
-          {offen > 0 && !v.schluessel_hinterlegt && (
+          {a.schritt === 1 && (
             <>
               <h5 className="verschluesselung__schritt">Schritt 1 von 2: Schlüssel speichern</h5>
               <p>
@@ -316,7 +298,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
                 bezeichnung="Schlüssel"
               />
               <div className="registerinfo__knoepfe">
-                <button className="knopf" disabled={arbeitet || zeichen(wert) !== 64} onClick={() => void eingeben()}>
+                <button className="knopf" disabled={arbeitet || !vollstaendig(wert)} onClick={() => void eingeben()}>
                   {arbeitet && <span className="kreisel" />}
                   Schlüssel speichern
                 </button>
@@ -324,7 +306,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
             </>
           )}
 
-          {offen > 0 && v.schluessel_hinterlegt && (
+          {a.schritt === 2 && (
             <>
               <h5 className="verschluesselung__schritt">Schritt 2 von 2: Bestätigen und verschlüsseln</h5>
               <p>
@@ -341,8 +323,8 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
                 bezeichnung="Bestätigung"
               />
               <div className="registerinfo__knoepfe">
-                <button className="knopf" disabled={zeichen(wert) !== 64} onClick={() => void verschluesseln()}>
-                  {ergebnis?.abgebrochen || v.verschluesselt > 0 ? "Verschlüsseln fortsetzen" : "Register verschlüsseln"}
+                <button className="knopf" disabled={!vollstaendig(wert)} onClick={() => void verschluesseln()}>
+                  {a.knopf}
                 </button>
               </div>
             </>

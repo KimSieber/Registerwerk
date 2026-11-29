@@ -30,7 +30,7 @@ use crate::{Ergebnis, Konfiguration, Register};
 /// Begrenzt den Speicher bei großen PDFs.
 const PUFFER_JE_FADEN: usize = 2;
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct VorschauErgebnis {
     pub dauer_ms: u64,
     /// Ausstehende PDFs zu Beginn des Laufs.
@@ -49,7 +49,7 @@ pub struct VorschauErgebnis {
 
 /// Wo die Zeit eines Laufs bleibt. Zeiten in Millisekunden, über alle Fäden
 /// summiert. Zeigt, ob das Rendern (ein Faden) oder das Kodieren bremst.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct Messung {
     pub faeden: u64,
     /// Rendern einschließlich Öffnen der PDF, ohne Warten auf freie Kodier-Fäden.

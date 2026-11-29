@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  commands,
   AufteilErgebnis,
   Fortschritt,
   GEAENDERT,
   RegisterInfo,
   geaendertMelden,
-  inhalteAbbrechen,
-  ordnerWaehlen,
-  registerImFinder,
-  registerInfo,
-  registerWaehlen,
   scheibenAufteilen,
 } from "./api";
 import { alsDauer, alsGroesse, alsZahl, alsZeitpunkt } from "./format";
@@ -38,7 +34,7 @@ export default function Registerinfo() {
   useTaetigkeit(teilt ? "Teilt Scheiben auf" : verschluesselt ? "Verschlüsselt das Register" : null);
 
   const laden = useCallback(() => {
-    registerInfo()
+    commands.registerInfo()
       .then((i) => {
         setInfo(i);
         setFehler(null);
@@ -88,7 +84,7 @@ export default function Registerinfo() {
   const uebernehmen = async (ordner: string, bestaetigt: boolean) => {
     setFehler(null);
     try {
-      const [neu, gilt] = await registerWaehlen(ordner, bestaetigt);
+      const [neu, gilt] = await commands.registerWaehlen(ordner, bestaetigt);
       if (gilt) {
         // Alle Ansichten lesen das neue Register
         window.location.reload();
@@ -102,7 +98,7 @@ export default function Registerinfo() {
 
   const waehlen = async () => {
     try {
-      const ordner = await ordnerWaehlen();
+      const ordner = await commands.ordnerWaehlen();
       if (ordner !== null) await uebernehmen(ordner, false);
     } catch (e) {
       setFehler(fehlertext(e));
@@ -198,7 +194,7 @@ export default function Registerinfo() {
                       disabled={haelt}
                       onClick={() => {
                         setHaelt(true);
-                        void inhalteAbbrechen();
+                        void commands.inhalteAbbrechen();
                       }}
                     >
                       {haelt ? "Hält an …" : "Anhalten"}
@@ -251,7 +247,7 @@ export default function Registerinfo() {
             </div>
           ) : (
             <div className="registerinfo__knoepfe">
-              <button className="knopf knopf--leise" onClick={() => registerImFinder().catch((e) => setFehler(fehlertext(e)))}>
+              <button className="knopf knopf--leise" onClick={() => commands.registerImFinder().catch((e) => setFehler(fehlertext(e)))}>
                 Im Finder zeigen
               </button>
               <button className="knopf" onClick={() => void waehlen()}>

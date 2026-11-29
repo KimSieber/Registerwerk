@@ -16,6 +16,7 @@ use crate::zustand::{index_nachfuehren, melder, vorgang};
 /// Liest die Inhalte aller ausstehenden PDFs ins Register. Meldet den
 /// Fortschritt über `kanal`, höchstens etwa zehnmal je Sekunde.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn inhalte_lesen(
     app: AppHandle,
     kanal: Channel<Fortschritt>,
@@ -35,6 +36,7 @@ pub(crate) async fn inhalte_lesen(
 
 /// Bittet einen laufenden Vorgang, nach der aktuellen Datei anzuhalten.
 #[tauri::command]
+#[specta::specta]
 pub(crate) fn inhalte_abbrechen(belegung: State<'_, Belegung>) {
     belegung.abbrechen_anfordern();
 }
@@ -43,6 +45,7 @@ pub(crate) fn inhalte_abbrechen(belegung: State<'_, Belegung>) {
 /// über `kanal`, höchstens etwa zehnmal je Sekunde. Abbrechen über
 /// `inhalte_abbrechen`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn vorschauen_erzeugen(
     app: AppHandle,
     kanal: Channel<Fortschritt>,
@@ -64,6 +67,7 @@ pub(crate) async fn vorschauen_erzeugen(
 /// Fortschritt über `kanal`, höchstens etwa zehnmal je Sekunde. Abbrechen über
 /// `inhalte_abbrechen`. Schreibt nur ins Register, die PDFs bleiben unverändert.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn ocr_ausfuehren(
     app: AppHandle,
     kanal: Channel<Fortschritt>,
@@ -88,6 +92,7 @@ pub(crate) async fn ocr_ausfuehren(
 /// geschriebenen Datei. Meldet den Fortschritt über `kanal`. Abbrechen über
 /// `inhalte_abbrechen`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn textebene_schreiben(
     app: AppHandle,
     probelauf: bool,
@@ -119,6 +124,7 @@ pub(crate) async fn textebene_schreiben(
 /// Baut den Suchindex für alle Dateien auf, deren Index fehlt oder veraltet
 /// ist. Meldet den Fortschritt über `kanal`. Abbrechen über `inhalte_abbrechen`.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn suche_aufbauen(app: AppHandle, kanal: Channel<Fortschritt>) -> Antwort<SucheAufbau> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;

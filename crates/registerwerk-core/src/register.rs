@@ -98,7 +98,7 @@ enum Modus {
 }
 
 /// Ergebnis eines Abgleichs zwischen Dateibaum und Register.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct LaufErgebnis {
     pub lauf: i64,
     pub dauer_ms: u64,
@@ -143,7 +143,7 @@ pub struct LaufErgebnis {
 }
 
 /// Ein Ordner, der auf diesem Gerät fehlt, mit seinem Bestand im Register.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct OrdnerBestand {
     /// Pfad im Register (`Ast/…`): der oberste fehlende Ordner.
     pub ordner: String,
@@ -154,7 +154,7 @@ pub struct OrdnerBestand {
 }
 
 /// Ein Ordner mit Dateien, die ausstehen und nur online liegen.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct OnlineOrdner {
     /// Pfad relativ zum Cloud-Ordner.
     pub ordner: String,
@@ -166,7 +166,7 @@ pub const BETROFFEN_MAX: usize = 5000;
 
 /// Warum eine Datei nach den Ordnerregeln nicht mehr oder nur noch mit Namen
 /// im Register steht.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Grund {
     /// Für den Ordner gilt keine Regel.
@@ -184,7 +184,7 @@ pub enum Grund {
     Fehlt,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct Betroffen {
     /// Pfad relativ zum Cloud-Ordner.
     pub pfad: String,
@@ -206,7 +206,7 @@ impl LaufErgebnis {
     }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct TypZeile {
     pub endung: String,
     pub anzahl: u64,
@@ -214,13 +214,13 @@ pub struct TypZeile {
     pub nur_online: u64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct JahrZeile {
     pub jahr: String,
     pub anzahl: u64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct LetzterLauf {
     pub lauf: i64,
     /// Sekunden seit 1970 (UTC).
@@ -231,7 +231,7 @@ pub struct LetzterLauf {
 }
 
 /// Kennzahlen zu den Inhalten der PDFs.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct InhaltStand {
     pub pdfs: u64,
     /// PDFs, deren Inhalt zum aktuellen Stand der Datei gelesen ist.
@@ -259,7 +259,7 @@ pub struct InhaltStand {
     pub hinweis_liste: Vec<FehlerZeile>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct FehlerZeile {
     pub pfad: String,
     pub meldung: String,
@@ -273,7 +273,7 @@ pub struct Ausstehend {
     pub nur_online: bool,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct RegisterStand {
     pub dateien: u64,
     /// Summe der bekannten Größen. Für Dateien, die nie lokal gesehen wurden,

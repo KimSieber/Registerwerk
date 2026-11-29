@@ -33,7 +33,7 @@ export default function Ergebnis(p: Props) {
         <span>
           {alsZahl(gesamt)} {gesamt === 1 ? "Dokument" : "Dokumente"}
           {treffer.length < gesamt && <> · die ersten {alsZahl(treffer.length)} angezeigt</>}
-          <span className="leise"> · {Math.round(dauer_ms)} ms</span>
+          <span className="leise"> · {Math.round(dauer_ms ?? 0)} ms</span>
           {hinweise.length > 0 && <span className="leise"> · {hinweise.join(" · ")}</span>}
         </span>
         <span className="ergebnis__werkzeuge">

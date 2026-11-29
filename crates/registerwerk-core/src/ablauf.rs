@@ -33,7 +33,7 @@ pub const OCR: u8 = 4;
 pub const TEXTEBENE: u8 = 8;
 
 /// Warum eine Datei im Delta steht.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Art {
     /// Das Register kennt den Pfad noch nicht.
@@ -47,7 +47,7 @@ pub enum Art {
     Entfernen,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct DeltaDatei {
     pub pfad: String,
     pub art: Art,
@@ -62,7 +62,7 @@ pub struct DeltaDatei {
 }
 
 /// Ergebnis der Prüfung.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct Delta {
     /// Die Probe des Abgleichs: Zahlen, was zu entfernen wäre, vermisste Ordner.
     pub lauf: LaufErgebnis,
@@ -80,7 +80,7 @@ pub struct Delta {
 }
 
 /// Welche Dateien eine Liste zeigt.
-#[derive(Debug, Clone, Copy, serde::Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, serde::Deserialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Filter {
     Alle,
@@ -98,7 +98,7 @@ pub enum Filter {
 pub const LISTE_MAX: usize = 2000;
 
 /// Ein Ordner im Baum des Deltas mit den Zahlen samt Unterordnern.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct OrdnerZahl {
     pub pfad: String,
     pub dateien: u64,
@@ -113,7 +113,7 @@ pub struct OrdnerZahl {
 }
 
 /// Zahlen des Deltas für die Oberfläche, ohne die einzelnen Dateien.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct DeltaUebersicht {
     pub dateien: u64,
     pub neu: u64,
@@ -345,7 +345,7 @@ impl Register {
 }
 
 /// Ergebnis des Ladens.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct LadenErgebnis {
     pub geladen: u64,
     /// Dateien, die nicht ankamen: die Cloud lädt noch (Warteschlange,
@@ -481,7 +481,7 @@ pub fn laden(
 }
 
 /// Ergebnis des Auslagerns.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct AuslagernErgebnis {
     pub ausgelagert: u64,
     /// Dateien, die nicht zurückgestellt wurden, höchstens 50.
@@ -627,7 +627,7 @@ fn auslagern_mit(
 }
 
 /// Schritt des Delta-Laufs, für die Meldungen an die Oberfläche.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Schritt {
     Aufnehmen,
@@ -641,7 +641,7 @@ pub enum Schritt {
 }
 
 /// Fortschritt des Delta-Laufs.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct Meldung {
     pub schritt: Schritt,
     pub erledigt: u64,
@@ -650,7 +650,7 @@ pub struct Meldung {
 }
 
 /// Ergebnis des Delta-Laufs.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct AblaufErgebnis {
     pub dauer_ms: u64,
     pub aufgenommen: LaufErgebnis,

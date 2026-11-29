@@ -8,22 +8,19 @@
 use serde::Serialize;
 
 use crate::lesefehler::Lesefehler;
-use crate::Fehler;
-
-/// Code für Fehler ohne eigene Variante, etwa aus Tauri oder dem System.
-pub const ALLGEMEIN: &str = "Allgemein";
+use crate::{Fehler, Fehlercode};
 
 /// Ein Fehler, wie ihn die Oberfläche bekommt.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct Fehlermeldung {
-    pub code: String,
+    pub code: Fehlercode,
     pub meldung: String,
 }
 
 impl Fehlermeldung {
     /// Fehler ohne eigene Variante.
     pub fn allgemein(meldung: impl Into<String>) -> Self {
-        Fehlermeldung { code: ALLGEMEIN.into(), meldung: meldung.into() }
+        Fehlermeldung { code: Fehlercode::Allgemein, meldung: meldung.into() }
     }
 }
 
@@ -35,7 +32,7 @@ impl std::fmt::Display for Fehlermeldung {
 
 impl From<Fehler> for Fehlermeldung {
     fn from(f: Fehler) -> Self {
-        Fehlermeldung { code: f.code().into(), meldung: f.to_string() }
+        Fehlermeldung { code: f.code(), meldung: f.to_string() }
     }
 }
 
@@ -73,19 +70,19 @@ mod tests {
     #[test]
     fn code_ist_der_name_der_variante() {
         let m = Fehlermeldung::from(Fehler::VorgangLaeuft);
-        assert_eq!((m.code.as_str(), m.meldung.as_str()), ("VorgangLaeuft", "Es läuft bereits ein Vorgang."));
+        assert_eq!((m.code, m.meldung.as_str()), (Fehlercode::VorgangLaeuft, "Es läuft bereits ein Vorgang."));
         let m = Fehlermeldung::from(Fehler::AstVergeben("Dropbox".into()));
-        assert_eq!(m.code, "AstVergeben");
+        assert_eq!(m.code, Fehlercode::AstVergeben);
         assert_eq!(m.to_string(), "Einen Ast \"Dropbox\" gibt es schon. Bitte einen anderen Namen wählen.");
     }
 
     #[test]
     fn text_und_fremde_fehler_sind_allgemein() {
-        assert_eq!(Fehlermeldung::from("x").code, ALLGEMEIN);
-        assert_eq!(Fehlermeldung::from(String::from("x")).code, ALLGEMEIN);
+        assert_eq!(Fehlermeldung::from("x").code, Fehlercode::Allgemein);
+        assert_eq!(Fehlermeldung::from(String::from("x")).code, Fehlercode::Allgemein);
         assert_eq!(Fehlermeldung::from(Lesefehler::abgebrochen()).meldung, "abgebrochen");
         let io = std::io::Error::new(std::io::ErrorKind::NotFound, "weg");
-        assert_eq!(Fehlermeldung::from(io).code, "EinAusgabe");
+        assert_eq!(Fehlermeldung::from(io).code, Fehlercode::EinAusgabe);
     }
 
     #[test]
@@ -122,10 +119,10 @@ mod tests {
             Fehler::BestaetigungFalsch,
             Fehler::KeinRegister,
         ];
-        let mut codes: Vec<&str> = alle.iter().map(Fehler::code).collect();
+        let mut codes: Vec<String> = alle.iter().map(|f| format!("{:?}", f.code())).collect();
         for (f, code) in alle.iter().zip(&codes) {
             let name = format!("{f:?}");
-            assert!(name.starts_with(code), "{name} hat Code {code}");
+            assert!(name.starts_with(code.as_str()), "{name} hat Code {code}");
         }
         codes.sort();
         codes.dedup();

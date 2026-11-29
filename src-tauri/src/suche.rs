@@ -16,6 +16,7 @@ use crate::zustand::{blockierend, mit_leser};
 /// mit `nur_ocr` nur solche mit erkanntem Text. Nur zum Prüfen, die Suche
 /// folgt in Stufe 2.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn dateien_mit_vorschau(app: AppHandle, muster: String, nur_ocr: bool) -> Antwort<Vec<DateiVorschau>> {
     blockierend(move || {
         mit_leser(&app, |r| r.dateien_mit_vorschau(&muster, nur_ocr, 100).map_err(Fehlermeldung::from))
@@ -24,6 +25,7 @@ pub(crate) async fn dateien_mit_vorschau(app: AppHandle, muster: String, nur_ocr
 
 /// Eingebetteter und erkannter Text aller Seiten einer Datei.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn seitentexte(app: AppHandle, datei: i64) -> Antwort<Vec<SeitenText>> {
     blockierend(move || {
         mit_leser(&app, |r| r.seitentexte(datei).map_err(Fehlermeldung::from))
@@ -32,18 +34,21 @@ pub(crate) async fn seitentexte(app: AppHandle, datei: i64) -> Antwort<Vec<Seite
 
 /// Sucht Dokumente (Stufe 2).
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn suchen(app: AppHandle, anfrage: Anfrage) -> Antwort<SuchErgebnis> {
     blockierend(move || mit_leser(&app, |r| r.suchen(&anfrage).map_err(Fehlermeldung::from))).await
 }
 
 /// Ordner, Dateitypen und Jahre für die Filter der Suche.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn suche_angaben(app: AppHandle) -> Antwort<SucheAngaben> {
     blockierend(move || mit_leser(&app, |r| r.suche_angaben().map_err(Fehlermeldung::from))).await
 }
 
 /// Angaben zu einer Datei für den Detailbereich.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn datei_details(app: AppHandle, datei: i64) -> Antwort<Option<DateiDetails>> {
     blockierend(move || {
         mit_leser(&app, |r| r.datei_details(datei).map_err(Fehlermeldung::from))
@@ -60,12 +65,14 @@ fn original_pfad(app: &AppHandle, datei: i64) -> Antwort<PathBuf> {
 
 /// Öffnet das Original mit dem Standardprogramm.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn original_oeffnen(app: AppHandle, datei: i64) -> Antwort<()> {
     blockierend(move || im_system(&original_pfad(&app, datei)?, false)).await
 }
 
 /// Zeigt das Original im Finder bzw. Dateimanager.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn im_finder_zeigen(app: AppHandle, datei: i64) -> Antwort<()> {
     blockierend(move || im_system(&original_pfad(&app, datei)?, true)).await
 }

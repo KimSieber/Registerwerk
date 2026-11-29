@@ -56,7 +56,7 @@ pub const TEXT: &[&str] = &["txt", "md", "rtf", "csv", "tsv", "log", "htm", "htm
 /// gab es dazu „ignoriert“ für Quelltext, Programme und Unbekanntes. Seit
 /// v0.1.5 kommt jede Datei wenigstens mit Namen ins Register, damit sich auch
 /// Programme über den Namen finden lassen (Kim).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Klasse {
     /// Text wird gelesen, PDFs und Bilder bekommen Vorschau und OCR.

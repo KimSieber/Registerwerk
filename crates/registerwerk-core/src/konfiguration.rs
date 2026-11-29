@@ -20,7 +20,7 @@ use crate::{Ergebnis, Fehler};
 
 pub const DATEINAME: &str = "config.local.toml";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct Konfiguration {
     /// Name dieses Geräts. Das Register merkt sich damit, welches Gerät einen

@@ -73,7 +73,7 @@ pub const ENTWICKLUNGS_ORDNER: &str = "bibliotheken/tesseract/tessdata";
 const PUFFER_JE_FADEN: usize = 1;
 
 /// Warum eine Seite erkannt wird.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Fall {
     OhneText,
@@ -177,7 +177,7 @@ pub struct OcrErgebnisSeite {
     pub woerter: Option<Vec<u8>>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct OcrErgebnis {
     pub dauer_ms: u64,
     /// PDFs mit zu erkennenden Seiten zu Beginn des Laufs.
@@ -196,7 +196,7 @@ pub struct OcrErgebnis {
 }
 
 /// Wo die Zeit bleibt, in Millisekunden über alle Fäden summiert.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct OcrMessung {
     pub faeden: u64,
     pub render_ms: u64,
@@ -208,7 +208,7 @@ pub struct OcrMessung {
 }
 
 /// Kennzahlen zur OCR im Register.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, specta::Type)]
 pub struct OcrStand {
     /// PDFs mit Seiten, die erkannt werden müssen.
     pub pdfs: u64,
@@ -232,7 +232,7 @@ pub struct OcrStand {
 }
 
 /// Beide Texte einer Seite zum Vergleich in der Oberfläche.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq, specta::Type)]
 pub struct SeitenText {
     pub nr: u32,
     pub pdf_text: String,

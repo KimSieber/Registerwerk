@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { SchluesselStand, schluesselStand } from "./api";
+import { commands, SchluesselStand } from "./api";
 import { SchluesselEingabe, UnverschluesseltSperre } from "./Verschluesselung";
 import logo from "../docs/icons/png-randlos/registerwerk_128.png";
 import Ordneransicht from "./ordner/Ordneransicht";
@@ -32,7 +32,7 @@ export default function App() {
   // Schnell: liest nur die Dateiköpfe und eine Seite der Index-Datenbank
   const [gesperrt, setGesperrt] = useState<SchluesselStand | null | undefined>(undefined);
   useEffect(() => {
-    schluesselStand()
+    commands.schluesselStand()
       .then((s) => setGesperrt(s.schluessel_fehler || s.verschluesselung.gesperrt ? s : null))
       .catch(() => setGesperrt(null));
   }, []);

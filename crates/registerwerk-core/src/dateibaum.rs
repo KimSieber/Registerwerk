@@ -367,7 +367,7 @@ pub fn durchlaufen_abbrechbar(konfig: &Konfiguration, regeln: &Regeln, abbrechen
 }
 
 /// Zählung je Endung in einem geprüften Ordner.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, specta::Type)]
 pub struct EndungZeile {
     pub endung: String,
     pub klasse: Klasse,
@@ -379,7 +379,7 @@ pub struct EndungZeile {
 
 /// Zählung je direktem Unterordner. Der leere Name steht für die Dateien
 /// direkt im geprüften Ordner.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, specta::Type)]
 pub struct UnterordnerZeile {
     pub name: String,
     pub gelesen: u64,
@@ -390,7 +390,7 @@ pub struct UnterordnerZeile {
 
 /// Was in einem Ordner samt Unterordnern liegt und wie es in der Stufe Voll
 /// behandelt würde (v0.0.7). Hilft vor dem Einlesen bei der Wahl der Regeln.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, specta::Type)]
 pub struct OrdnerPruefung {
     pub ordner: String,
     pub dauer_ms: u64,
@@ -490,7 +490,7 @@ pub fn ordner_pruefen(konfig: &Konfiguration, ordner: &str, abbrechen: &AtomicBo
 }
 
 /// Ein Ordner für den Ordnerbaum der Regeln.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, specta::Type)]
 pub struct OrdnerEintrag {
     pub name: String,
     /// Pfad im Register (`Ast/…`).

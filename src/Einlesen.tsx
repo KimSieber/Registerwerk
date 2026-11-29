@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Betroffen,
-  Grund,
-  LaufErgebnis,
-  OrdnerBestand,
-  astHinzufuegen,
-  dateibaumEinlesen,
-  geaendertMelden,
-  ordnerEntfernen,
-  ordnerWaehlen,
-} from "./api";
+import { commands, Betroffen, Grund, LaufErgebnis, OrdnerBestand, geaendertMelden } from "./api";
 import { alsDauer, alsZahl, alsZeitpunkt } from "./format";
 import { useTaetigkeit } from "./taetigkeit";
 import { fehlertext } from "./fehler";
@@ -31,7 +21,7 @@ export function useEinlesen() {
     setFehler(null);
     setFrage(null);
     try {
-      const e = await dateibaumEinlesen(bestaetigt);
+      const e = await commands.dateibaumEinlesen(bestaetigt);
       if (e.probe) {
         setFrage(e);
       } else {
@@ -142,7 +132,7 @@ export function VermisstListe({ ordner }: { ordner: OrdnerBestand[] }) {
     setArbeitet(o.ordner);
     setFehler(null);
     try {
-      const n = await ordnerEntfernen(o.ordner);
+      const n = await commands.ordnerEntfernen(o.ordner);
       fertig(o.ordner, `${alsZahl(n)} Einträge entfernt, Regel gelöscht.`);
     } catch (e) {
       setFehler(fehlertext(e));
@@ -153,9 +143,9 @@ export function VermisstListe({ ordner }: { ordner: OrdnerBestand[] }) {
   const zuweisen = async (o: OrdnerBestand) => {
     setFehler(null);
     try {
-      const ort = await ordnerWaehlen();
+      const ort = await commands.ordnerWaehlen();
       if (ort === null) return;
-      await astHinzufuegen(ort, o.ordner, true);
+      await commands.astHinzufuegen(ort, o.ordner, true);
       fertig(o.ordner, "Neuer Ort zugewiesen. Bitte den Dateibaum erneut einlesen.");
     } catch (e) {
       setFehler(fehlertext(e));

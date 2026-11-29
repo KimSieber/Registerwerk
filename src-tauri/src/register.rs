@@ -18,14 +18,14 @@ use crate::schluesselbund;
 use crate::system::im_system;
 use crate::zustand::{blockierend, leser_zuruecksetzen, melder, vorgang};
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct AstInfo {
     pub(crate) name: String,
     pub(crate) ort: String,
     pub(crate) fehlt: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct AppInfo {
     pub(crate) version: &'static str,
     /// Pfad der gefundenen Konfigurationsdatei.
@@ -48,6 +48,7 @@ pub(crate) struct AppInfo {
 }
 
 #[tauri::command]
+#[specta::specta]
 pub(crate) fn app_info(app: AppHandle) -> AppInfo {
     let mut info = AppInfo {
         version: env!("CARGO_PKG_VERSION"),
@@ -85,6 +86,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
 
 /// Stand des Registers. `None`, solange noch kein Register angelegt ist.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn register_stand(app: AppHandle) -> Antwort<Option<RegisterStand>> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
@@ -105,6 +107,7 @@ pub(crate) fn register_info_von(konfig: &Konfiguration, ordner: &std::path::Path
 }
 
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn register_info(app: AppHandle) -> Antwort<RegisterInfo> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
@@ -116,6 +119,7 @@ pub(crate) async fn register_info(app: AppHandle) -> Antwort<RegisterInfo> {
 /// Oberfläche fragt erst nach, ob dort ein neues, leeres entstehen soll.
 /// Liefert die Kennzahlen des Ordners und ob er jetzt gilt.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn register_waehlen(app: AppHandle, ordner: String, bestaetigt: bool) -> Antwort<(RegisterInfo, bool)> {
     blockierend(move || {
         // Die Prüfung beim Start gilt dem bisherigen Register
@@ -135,6 +139,7 @@ pub(crate) async fn register_waehlen(app: AppHandle, ordner: String, bestaetigt:
 
 /// Zeigt den Ordner des Registers im Finder bzw. Dateimanager.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn register_im_finder(app: AppHandle) -> Antwort<()> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;
@@ -145,6 +150,7 @@ pub(crate) async fn register_im_finder(app: AppHandle) -> Antwort<()> {
 /// den Fortschritt über `kanal`. Anhalten über `inhalte_abbrechen`, der
 /// nächste Aufruf macht weiter.
 #[tauri::command]
+#[specta::specta]
 pub(crate) async fn scheiben_aufteilen(app: AppHandle, kanal: Channel<Fortschritt>) -> Antwort<AufteilErgebnis> {
     let (_, konfig) = konfig_laden(&app)?;
     let ordner = register_ordner(&app, &konfig)?;

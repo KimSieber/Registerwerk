@@ -13,6 +13,7 @@ mod schluesselbund;
 mod schritte;
 mod suche;
 mod system;
+mod vertrag;
 mod zustand;
 
 use registerwerk_core::anwendung::Belegung;
@@ -22,6 +23,7 @@ use konfig::{konfig_laden, register_ordner};
 use zustand::{DeltaStand, Leser, Pruefen};
 
 fn main() {
+    let vertrag = vertrag::builder();
     tauri::Builder::default()
         .manage(Belegung::default())
         .manage(Leser::default())
@@ -46,49 +48,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("vorschau", |ctx, anfrage, antwort| {
             suche::vorschau_protokoll(ctx.app_handle().clone(), anfrage, antwort)
         })
-        .invoke_handler(tauri::generate_handler![
-            register::app_info,
-            register::register_stand,
-            delta::dateibaum_einlesen,
-            delta::delta_pruefen,
-            delta::delta_dateien,
-            delta::delta_liste,
-            delta::verarbeiten,
-            delta::laden_ueberspringen,
-            ordner::regeln_lesen,
-            ordner::regeln_speichern,
-            ordner::ordner_liste,
-            ordner::ordner_pruefen,
-            ordner::ordner_pruefen_abbrechen,
-            ordner::nur_online_ordner,
-            ordner::ordner_im_finder,
-            register::register_info,
-            register::register_waehlen,
-            register::scheiben_aufteilen,
-            schluessel::schluessel_stand,
-            schluessel::schluessel_eingeben,
-            schluessel::schluessel_entfernen,
-            delta::pruefung_anhalten,
-            schluessel::register_verschluesseln,
-            register::register_im_finder,
-            ordner::ordner_waehlen,
-            ordner::ast_hinzufuegen,
-            ordner::ast_loesen,
-            ordner::ordner_entfernen,
-            schritte::inhalte_lesen,
-            schritte::inhalte_abbrechen,
-            schritte::vorschauen_erzeugen,
-            schritte::ocr_ausfuehren,
-            schritte::textebene_schreiben,
-            suche::dateien_mit_vorschau,
-            suche::seitentexte,
-            schritte::suche_aufbauen,
-            suche::suchen,
-            suche::suche_angaben,
-            suche::datei_details,
-            suche::original_oeffnen,
-            suche::im_finder_zeigen
-        ])
+        .invoke_handler(vertrag.invoke_handler())
         .run(tauri::generate_context!())
         .expect("Registerwerk konnte nicht gestartet werden");
 }
