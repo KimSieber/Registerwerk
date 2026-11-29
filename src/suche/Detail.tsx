@@ -4,6 +4,7 @@ import { alsGroesse, alsZahl, alsZeitpunkt } from "../format";
 import { datumDe, ordnerVon, seitenVon, titelVon, vorschauSeite } from "./anzeige";
 import { lese, schreibe } from "./breiten";
 import Seitenbild from "./Seitenbild";
+import { fehlertext } from "../fehler";
 
 interface Props {
   treffer: Treffer;
@@ -49,7 +50,7 @@ export default function Detail({ treffer, seite, onSeite, details: d, fehler, pf
     setTextFehler(null);
     seitentexte(datei)
       .then((t) => nr === textAnfrage.current && setTexte({ datei, seiten: t }))
-      .catch((m) => nr === textAnfrage.current && setTextFehler(String(m)));
+      .catch((m) => nr === textAnfrage.current && setTextFehler(fehlertext(m)));
   }, [datei, textOffen]);
   const seitenText = texte?.datei === datei ? texte.seiten.find((t) => t.nr === seite) : undefined;
 
@@ -59,7 +60,7 @@ export default function Detail({ treffer, seite, onSeite, details: d, fehler, pf
       await f();
       if (text) setMeldung({ text, fehler: false });
     } catch (m) {
-      setMeldung({ text: String(m), fehler: true });
+      setMeldung({ text: fehlertext(m), fehler: true });
     }
   };
   const oeffnen = () =>

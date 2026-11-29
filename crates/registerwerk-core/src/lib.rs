@@ -6,6 +6,7 @@
 //! wiederverwenden lassen (Konzept, Abschnitt 4).
 
 pub mod ablauf;
+pub mod anwendung;
 pub mod altoffice;
 pub mod bild;
 pub mod biff;
@@ -16,6 +17,7 @@ pub mod formate;
 pub mod guete;
 pub mod inhalte;
 pub mod konfiguration;
+pub mod lesefehler;
 pub mod ole;
 pub mod orte;
 pub mod ocr;
@@ -35,6 +37,8 @@ pub mod vorschauen;
 pub mod woerter;
 
 use std::path::Path;
+
+use lesefehler::Lesefehler;
 use std::sync::atomic::AtomicBool;
 
 pub use ablauf::{AblaufErgebnis, Delta, DeltaDatei, DeltaUebersicht, Meldung, Schritt};
@@ -72,6 +76,78 @@ pub enum Fehler {
     Unverschluesselt(String),
     #[error("Schlüssel ungültig: {0}")]
     SchluesselUngueltig(String),
+    /// Ein anderer Vorgang hält das Register belegt (v0.1.7, bis dahin Text der Hülle).
+    #[error("Es läuft bereits ein Vorgang.")]
+    VorgangLaeuft,
+    /// Wie `VorgangLaeuft`, für Schritte, die nur warten müssen.
+    #[error("Es läuft gerade ein Vorgang. Bitte erst abwarten.")]
+    VorgangLaeuftAbwarten,
+    #[error("Die Prüfung des Dateibaums dauert ungewöhnlich lange. Bitte später erneut versuchen.")]
+    PruefungDauert,
+    #[error("Ordner nicht gefunden: {}", .0.display())]
+    OrdnerFehlt(std::path::PathBuf),
+    #[error("Datei nicht gefunden: {}", .0.display())]
+    DateiFehlt(std::path::PathBuf),
+    /// Den Ast eines Pfads aus dem Register gibt es auf diesem Gerät nicht.
+    #[error("Das Original liegt auf diesem Gerät nicht vor: Den Ast „{0}“ gibt es hier nicht.")]
+    AstFehlt(String),
+    /// Ein Pfad aus dem Register führt aus seinem Ast hinaus (v0.1.7).
+    #[error("Der Pfad „{0}“ führt aus seinem Ast hinaus und wird nicht geöffnet.")]
+    PfadUnzulaessig(String),
+    #[error("Die Datei steht nicht mehr im Register.")]
+    NichtImRegister,
+    #[error("Kein Ordner angegeben.")]
+    KeinOrdner,
+    /// Fehler des Schlüsselbunds des Systems, Text der Hülle.
+    #[error("{0}")]
+    Schluesselbund(String),
+    /// Name eines Astes leer, `.`, `..` oder mit Trenner (v0.1.7, bis dahin `Konfiguration`).
+    #[error("\"{0}\" ist kein gültiger Name für einen Ast")]
+    AstNameUngueltig(String),
+    /// Den Namen trägt schon ein Ast an einem anderen Ort (v0.1.7, bis dahin `Konfiguration`).
+    #[error("Einen Ast \"{0}\" gibt es schon. Bitte einen anderen Namen wählen.")]
+    AstVergeben(String),
+    /// Die Prüfung des Dateibaums wurde angehalten (v0.1.7, bis dahin Text der Hülle).
+    #[error("Prüfung angehalten.")]
+    PruefungAngehalten,
+    /// Zweite Eingabe des Schlüssels weicht vom hinterlegten ab (v0.1.7, bis dahin Text der Hülle).
+    #[error("Die Bestätigung stimmt nicht mit dem hinterlegten Schlüssel überein.")]
+    BestaetigungFalsch,
+    /// Im Register-Ordner liegt noch kein Register (v0.1.7, bis dahin Text der Hülle).
+    #[error("Noch kein Register vorhanden.")]
+    KeinRegister,
+}
+
+impl Fehler {
+    /// Code des Fehlers für die Oberfläche (v0.1.7): der Name der Variante.
+    /// Die Oberfläche entscheidet nach dem Code, nie nach dem Text.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Fehler::Konfiguration(_) => "Konfiguration",
+            Fehler::EinAusgabe(_) => "EinAusgabe",
+            Fehler::Datenbank(_) => "Datenbank",
+            Fehler::Pdf(_) => "Pdf",
+            Fehler::SchluesselFehlt => "SchluesselFehlt",
+            Fehler::SchluesselFalsch => "SchluesselFalsch",
+            Fehler::Unverschluesselt(_) => "Unverschluesselt",
+            Fehler::SchluesselUngueltig(_) => "SchluesselUngueltig",
+            Fehler::VorgangLaeuft => "VorgangLaeuft",
+            Fehler::VorgangLaeuftAbwarten => "VorgangLaeuftAbwarten",
+            Fehler::PruefungDauert => "PruefungDauert",
+            Fehler::OrdnerFehlt(_) => "OrdnerFehlt",
+            Fehler::DateiFehlt(_) => "DateiFehlt",
+            Fehler::AstFehlt(_) => "AstFehlt",
+            Fehler::PfadUnzulaessig(_) => "PfadUnzulaessig",
+            Fehler::NichtImRegister => "NichtImRegister",
+            Fehler::KeinOrdner => "KeinOrdner",
+            Fehler::Schluesselbund(_) => "Schluesselbund",
+            Fehler::AstNameUngueltig(_) => "AstNameUngueltig",
+            Fehler::AstVergeben(_) => "AstVergeben",
+            Fehler::PruefungAngehalten => "PruefungAngehalten",
+            Fehler::BestaetigungFalsch => "BestaetigungFalsch",
+            Fehler::KeinRegister => "KeinRegister",
+        }
+    }
 }
 
 pub type Ergebnis<T> = Result<T, Fehler>;
@@ -285,7 +361,7 @@ pub fn inhalte_lesen(
         register,
         |pfad| {
             if formate::ist_dokument(pfad) {
-                dokumente::lesen(pfad)
+                dokumente::lesen(pfad).map_err(String::from)
             } else if formate::ist_bild(pfad) {
                 Ok(bild::inhalt())
             } else {
@@ -317,14 +393,14 @@ pub fn vorschauen_erzeugen(
                 // Ein Bild ist eine Seite
                 let bild = bild::laden(pfad)?;
                 if !seite(bild) {
-                    return Err(vorschauen::ABGEBROCHEN.into());
+                    return Err(Lesefehler::abgebrochen());
                 }
                 Ok(1)
             } else if formate::ist_text(pfad) {
                 // Eine Textdatei ist eine gezeichnete Seite
                 let text = dokumente::lesen(pfad)?.seiten.into_iter().next().map(|s| s.text).unwrap_or_default();
                 if !seite(textbild::zeichnen(&text)) {
-                    return Err(vorschauen::ABGEBROCHEN.into());
+                    return Err(Lesefehler::abgebrochen());
                 }
                 Ok(1)
             } else {
@@ -364,7 +440,7 @@ pub fn ocr_ausfuehren(
             if formate::ist_bild(pfad) {
                 // Ein Bild hat nur Seite 1, erkannt mit 300 dpi angenommen
                 if nummern.contains(&1) && !seite(1, bild::fuer_ocr(pfad)?, ocr::DPI) {
-                    return Err(vorschauen::ABGEBROCHEN.into());
+                    return Err(Lesefehler::abgebrochen());
                 }
                 Ok(())
             } else {

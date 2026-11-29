@@ -21,6 +21,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::lesefehler::{Art, Gelesen};
 use crate::inhalte::Fortschritt;
 use crate::vorschau::{Bild, Vorschau};
 use crate::{Ergebnis, Konfiguration, Register};
@@ -28,10 +29,6 @@ use crate::{Ergebnis, Konfiguration, Register};
 /// Seiten, die gerendert auf das Kodieren warten dürfen, je Kodier-Faden.
 /// Begrenzt den Speicher bei großen PDFs.
 const PUFFER_JE_FADEN: usize = 2;
-
-/// Meldung des Renderers, wenn mitten in einer Datei abgebrochen wurde. Die
-/// Datei wird dann nicht gespeichert und bleibt ausstehend.
-pub const ABGEBROCHEN: &str = "abgebrochen";
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct VorschauErgebnis {
@@ -101,7 +98,7 @@ pub fn erzeugen<R, K>(
     abbrechen: &AtomicBool,
 ) -> Ergebnis<VorschauErgebnis>
 where
-    R: FnMut(&Path, &mut dyn FnMut(Bild) -> bool) -> Result<u32, String> + Send,
+    R: FnMut(&Path, &mut dyn FnMut(Bild) -> bool) -> Gelesen<u32> + Send,
     K: Fn(&Bild) -> Result<Vorschau, String> + Sync,
 {
     let start = Instant::now();
@@ -182,12 +179,12 @@ where
                 gesamt += start.elapsed();
                 // Abbruch mitten in der Datei: nichts melden, sie bleibt ausstehend.
                 // Ihre schon übergebenen Seiten verwirft der Sammler.
-                if matches!(&seiten, Err(f) if f == ABGEBROCHEN) {
+                if matches!(&seiten, Err(f) if f.ist(Art::Abgebrochen)) {
                     abgebrochen = true;
                     break;
                 }
                 // Gemeldet werden die tatsächlich übergebenen Seiten
-                let seiten = seiten.map(|_| seite);
+                let seiten = seiten.map(|_| seite).map_err(String::from);
                 let _ = tx.send(Meldung::Datei { nr, seiten, geaendert, groesse });
             }
             (abgebrochen, gesamt.saturating_sub(wartet), wartet)
@@ -281,7 +278,7 @@ mod tests {
     use std::fs;
 
     /// Ersatz für PDFium: Seitenzahl aus dem Dateiinhalt, "kaputt" liefert einen Fehler.
-    fn testrendern(pfad: &Path, seite: &mut dyn FnMut(Bild) -> bool) -> Result<u32, String> {
+    fn testrendern(pfad: &Path, seite: &mut dyn FnMut(Bild) -> bool) -> Gelesen<u32> {
         let inhalt = fs::read_to_string(pfad).unwrap();
         if inhalt.starts_with("kaputt") {
             return Err("keine gültige PDF oder beschädigt".into());
@@ -289,7 +286,7 @@ mod tests {
         let n: u32 = inhalt.trim().parse().unwrap();
         for i in 0..n {
             if !seite(Bild { breite: 4, hoehe: 4, rgb: vec![i as u8; 48] }) {
-                return Err(ABGEBROCHEN.into());
+                return Err(crate::lesefehler::Lesefehler::abgebrochen());
             }
         }
         Ok(n)

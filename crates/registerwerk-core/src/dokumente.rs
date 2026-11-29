@@ -20,6 +20,7 @@
 //! Datum. Der Text einer Seite ist auf
 //! [`MAX_ZEICHEN`] begrenzt, damit große Tabellen den Suchindex nicht sprengen.
 
+use crate::lesefehler::{Art, Gelesen, Lesefehler};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
@@ -41,22 +42,20 @@ pub const MAX_TEXTDATEI: u64 = 8 * 1024 * 1024;
 pub const MAX_ENTPACKT: u64 = 256 * 1024 * 1024;
 /// Hinweis für Textdateien über [`MAX_TEXTDATEI`] (v0.1.5).
 pub const GEKUERZT: &str = "Text gekürzt: Datei größer als 8 MB, nur der Anfang gelesen";
-/// Anfang der Meldung für Dateien über einer Grenze (v0.1.5).
-pub const ZU_GROSS: &str = "zu groß";
 
 /// Liest den Text einer Office- oder Textdatei.
 ///
 /// Scheitert der Leser an einem alten Office-Format, zieht der grobe
 /// Rückfall lesbare Zeichenfolgen aus der Datei (v0.0.9). Das Ergebnis trägt
 /// dann den Hinweis [`crate::textformate::GROB`].
-pub fn lesen(pfad: &Path) -> Result<Inhalt, String> {
+pub fn lesen(pfad: &Path) -> Gelesen<Inhalt> {
     // Ein Fehler im Leser einer einzelnen Datei darf den Lauf nicht beenden
     // (v0.0.9): Die Datei bekommt dann einen Lesefehler.
     std::panic::catch_unwind(|| lesen_innen(pfad))
         .unwrap_or_else(|_| Err("Lesefehler: Der Leser ist an dieser Datei gescheitert".into()))
 }
 
-fn lesen_innen(pfad: &Path) -> Result<Inhalt, String> {
+fn lesen_innen(pfad: &Path) -> Gelesen<Inhalt> {
     let endung = pfad.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     match genau(pfad, &endung) {
         Ok(inhalt) => Ok(inhalt),
@@ -64,8 +63,8 @@ fn lesen_innen(pfad: &Path) -> Result<Inhalt, String> {
         // Zu große Dateien auch nicht: Der Rückfall läse die ganze Datei
         Err(meldung)
             if GROB_ERLAUBT.contains(&endung.as_str())
-                && !meldung.contains("verschlüsselt")
-                && !meldung.starts_with(ZU_GROSS) =>
+                && !meldung.ist(Art::Verschluesselt)
+                && !meldung.ist(Art::ZuGross) =>
         {
             // Der Rückfall liest die ganze Datei, große Pakete mit Medien nicht
             if groesse_pruefen(pfad, MAX_ENTPACKT).is_err() {
@@ -91,7 +90,7 @@ const GROB_ERLAUBT: &[&str] = &["doc", "dot", "xls", "xlt", "ppt", "pps", "pages
 
 /// Liest die alten Office-Endungen. Hinter ihnen steckt im Archiv vieles:
 /// neue Formate, RTF, HTML, Text, Excel 2–5, Lotus 1-2-3, Word 2 (v0.0.9).
-fn alt_office(pfad: &Path, endung: &str) -> Result<Vec<String>, String> {
+fn alt_office(pfad: &Path, endung: &str) -> Gelesen<Vec<String>> {
     use crate::textformate as t;
     groesse_pruefen(pfad, MAX_ENTPACKT)?;
     let daten = roh(pfad)?;
@@ -132,13 +131,13 @@ fn alt_office(pfad: &Path, endung: &str) -> Result<Vec<String>, String> {
     if t::ist_text(&daten) {
         return Ok(vec![text_datei(&daten)]);
     }
-    Err(crate::altoffice::VOR_97.into())
+    Err(Lesefehler::nicht_unterstuetzt(crate::altoffice::VOR_97))
 }
 
-fn genau(pfad: &Path, endung: &str) -> Result<Inhalt, String> {
+fn genau(pfad: &Path, endung: &str) -> Gelesen<Inhalt> {
     let mut hinweis = None;
     // Textformate: nur der Anfang, mit Hinweis, wenn gekürzt (v0.1.5)
-    let mut anfang = || -> Result<Vec<u8>, String> {
+    let mut anfang = || -> Gelesen<Vec<u8>> {
         let (daten, gekuerzt) = roh_anfang(pfad, MAX_TEXTDATEI)?;
         if gekuerzt {
             hinweis = Some(GEKUERZT);
@@ -171,7 +170,7 @@ fn genau(pfad: &Path, endung: &str) -> Result<Inhalt, String> {
             let mut zip = oeffnen(pfad)?;
             vec![xml_text(&eintrag(&mut zip, "content.xml")?, &OPEN_DOCUMENT)?]
         }
-        andere => return Err(format!("Format {andere} wird nicht gelesen")),
+        andere => return Err(Lesefehler::nicht_unterstuetzt(format!("Format {andere} wird nicht gelesen"))),
     };
     Ok(Inhalt {
         seiten: seiten
@@ -187,14 +186,14 @@ fn genau(pfad: &Path, endung: &str) -> Result<Inhalt, String> {
 type Zip = zip::ZipArchive<std::fs::File>;
 
 /// Inhalt einer Datei, Fehler als Text.
-fn roh(pfad: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(pfad).map_err(|e| e.to_string())
+fn roh(pfad: &Path) -> Gelesen<Vec<u8>> {
+    Ok(std::fs::read(pfad).map_err(|e| e.to_string())?)
 }
 
 /// Höchstens `grenze` Bytes vom Anfang einer Datei, dazu ob gekürzt wurde.
 /// Ein beim Kürzen zerschnittenes UTF-8-Zeichen am Ende fällt weg, sonst
 /// hielte [`text_datei`] den ganzen Text für Latin-1.
-fn roh_anfang(pfad: &Path, grenze: u64) -> Result<(Vec<u8>, bool), String> {
+fn roh_anfang(pfad: &Path, grenze: u64) -> Gelesen<(Vec<u8>, bool)> {
     let datei = std::fs::File::open(pfad).map_err(|e| e.to_string())?;
     let mut daten = Vec::new();
     datei.take(grenze + 1).read_to_end(&mut daten).map_err(|e| e.to_string())?;
@@ -212,10 +211,10 @@ fn roh_anfang(pfad: &Path, grenze: u64) -> Result<(Vec<u8>, bool), String> {
 }
 
 /// Fehler, wenn die Datei größer als `grenze` ist (v0.1.5).
-fn groesse_pruefen(pfad: &Path, grenze: u64) -> Result<(), String> {
+fn groesse_pruefen(pfad: &Path, grenze: u64) -> Gelesen<()> {
     let groesse = std::fs::metadata(pfad).map_err(|e| e.to_string())?.len();
     if groesse > grenze {
-        return Err(format!("{ZU_GROSS}: Datei hat mehr als {} MB", grenze / (1024 * 1024)));
+        return Err(Lesefehler::zu_gross(format!("Datei hat mehr als {} MB", grenze / (1024 * 1024))));
     }
     Ok(())
 }
@@ -225,24 +224,24 @@ fn xml_fehler(e: impl std::fmt::Display) -> String {
     format!("XML: {e}")
 }
 
-fn oeffnen(pfad: &Path) -> Result<Zip, String> {
+fn oeffnen(pfad: &Path) -> Gelesen<Zip> {
     let datei = std::fs::File::open(pfad).map_err(|e| e.to_string())?;
-    zip::ZipArchive::new(datei).map_err(|e| format!("kein gültiges Office-Dokument: {e}"))
+    zip::ZipArchive::new(datei).map_err(|e| format!("kein gültiges Office-Dokument: {e}").into())
 }
 
-fn eintrag(zip: &mut Zip, name: &str) -> Result<Vec<u8>, String> {
+fn eintrag(zip: &mut Zip, name: &str) -> Gelesen<Vec<u8>> {
     eintrag_begrenzt(zip, name, MAX_ENTPACKT)
 }
 
 /// Ein Eintrag des Archivs, entpackt höchstens `grenze` Bytes. Gelesen wird
 /// über `take`, nicht nach der Größe im Verzeichnis des Archivs: Die kann
 /// falsch sein (v0.1.5).
-fn eintrag_begrenzt(zip: &mut Zip, name: &str, grenze: u64) -> Result<Vec<u8>, String> {
+fn eintrag_begrenzt(zip: &mut Zip, name: &str, grenze: u64) -> Gelesen<Vec<u8>> {
     let e = zip.by_name(name).map_err(|_| format!("{name} fehlt im Dokument"))?;
     let mut daten = Vec::new();
     e.take(grenze + 1).read_to_end(&mut daten).map_err(|e| e.to_string())?;
     if daten.len() as u64 > grenze {
-        return Err(format!("{ZU_GROSS}: {name} hat entpackt mehr als {} MB", grenze / (1024 * 1024)));
+        return Err(Lesefehler::zu_gross(format!("{name} hat entpackt mehr als {} MB", grenze / (1024 * 1024))));
     }
     Ok(daten)
 }
@@ -289,7 +288,7 @@ const IWORK_09: Regeln =
 const OPEN_DOCUMENT: Regeln =
     Regeln { text_in: &["body"], absatz: &["p", "h", "table-row"], tab: &["tab", "table-cell"], umbruch: &["line-break"] };
 
-fn xml_text(xml: &[u8], r: &Regeln) -> Result<String, String> {
+fn xml_text(xml: &[u8], r: &Regeln) -> Gelesen<String> {
     let mut leser = Reader::from_reader(xml);
     let mut puffer = Vec::new();
     let mut text = String::new();
@@ -351,7 +350,7 @@ fn xml_text(xml: &[u8], r: &Regeln) -> Result<String, String> {
 
 /// Pages und Keynote: Text aller Textspeicher in den IWA-Archiven unter
 /// `Index/`, ohne Stilvorlagen und Verwaltungsdaten.
-fn iwork(zip: &mut Zip) -> Result<String, String> {
+fn iwork(zip: &mut Zip) -> Gelesen<String> {
     let mut namen: Vec<String> = zip
         .file_names()
         .filter_map(Result::ok)
@@ -380,11 +379,11 @@ fn iwork(zip: &mut Zip) -> Result<String, String> {
 
 /// Pages und Keynote vor 2013 (iWork '09): Der Text steht als XML in
 /// `index.xml` (Pages) oder `index.apxl` (Keynote), wahlweise gepackt (v0.0.9).
-fn iwork_09(zip: &mut Zip) -> Result<String, String> {
+fn iwork_09(zip: &mut Zip) -> Gelesen<String> {
     for name in ["index.xml", "index.apxl", "index.xml.gz", "index.apxl.gz"] {
         let daten = match eintrag(zip, name) {
             Ok(d) => d,
-            Err(e) if e.starts_with(ZU_GROSS) => return Err(e),
+            Err(e) if e.ist(Art::ZuGross) => return Err(e),
             Err(_) => continue,
         };
         let xml = if name.ends_with(".gz") {
@@ -394,7 +393,7 @@ fn iwork_09(zip: &mut Zip) -> Result<String, String> {
                 .read_to_end(&mut aus)
                 .map_err(|e| format!("iWork '09: {e}"))?;
             if aus.len() as u64 > MAX_ENTPACKT {
-                return Err(format!("{ZU_GROSS}: {name} hat entpackt mehr als {} MB", MAX_ENTPACKT / (1024 * 1024)));
+                return Err(Lesefehler::zu_gross(format!("{name} hat entpackt mehr als {} MB", MAX_ENTPACKT / (1024 * 1024))));
             }
             aus
         } else {
@@ -406,13 +405,13 @@ fn iwork_09(zip: &mut Zip) -> Result<String, String> {
 }
 
 /// IWA: Blöcke aus 1 Byte Typ, 3 Byte Länge (little endian) und Snappy-Daten ohne Rahmen.
-fn iwa_entpacken(daten: &[u8]) -> Result<Vec<u8>, String> {
+fn iwa_entpacken(daten: &[u8]) -> Gelesen<Vec<u8>> {
     iwa_entpacken_begrenzt(daten, MAX_ENTPACKT)
 }
 
 /// Wie [`iwa_entpacken`], insgesamt höchstens `grenze` Bytes. Die Größe
 /// jedes Blocks steht in seinem Kopf und wird vor dem Entpacken geprüft.
-fn iwa_entpacken_begrenzt(daten: &[u8], grenze: u64) -> Result<Vec<u8>, String> {
+fn iwa_entpacken_begrenzt(daten: &[u8], grenze: u64) -> Gelesen<Vec<u8>> {
     let mut aus = Vec::new();
     let mut i = 0;
     while i + 4 <= daten.len() {
@@ -420,7 +419,7 @@ fn iwa_entpacken_begrenzt(daten: &[u8], grenze: u64) -> Result<Vec<u8>, String> 
         let block = daten.get(i + 4..i + 4 + n).ok_or("IWA: Block abgeschnitten")?;
         let laenge = snap::raw::decompress_len(block).map_err(|e| format!("IWA: {e}"))?;
         if (aus.len() + laenge) as u64 > grenze {
-            return Err(format!("{ZU_GROSS}: IWA hat entpackt mehr als {} MB", grenze / (1024 * 1024)));
+            return Err(Lesefehler::zu_gross(format!("IWA hat entpackt mehr als {} MB", grenze / (1024 * 1024))));
         }
         aus.extend(snap::raw::Decoder::new().decompress_vec(block).map_err(|e| format!("IWA: {e}"))?);
         i += 4 + n;
@@ -428,7 +427,7 @@ fn iwa_entpacken_begrenzt(daten: &[u8], grenze: u64) -> Result<Vec<u8>, String> 
     Ok(aus)
 }
 
-fn varint(b: &[u8], i: &mut usize) -> Result<u64, String> {
+fn varint(b: &[u8], i: &mut usize) -> Gelesen<u64> {
     let mut wert = 0u64;
     for schiebe in (0..64).step_by(7) {
         let c = *b.get(*i).ok_or("IWA: Daten abgeschnitten")?;
@@ -445,7 +444,7 @@ fn varint(b: &[u8], i: &mut usize) -> Result<u64, String> {
 /// Bytes leer, bei Bytes die Zahl 0.
 type Feld<'a> = (u64, u64, &'a [u8]);
 
-fn felder(b: &[u8]) -> Result<Vec<Feld<'_>>, String> {
+fn felder(b: &[u8]) -> Gelesen<Vec<Feld<'_>>> {
     let (mut liste, mut i) = (Vec::new(), 0);
     while i < b.len() {
         let schluessel = varint(b, &mut i)?;
@@ -459,7 +458,7 @@ fn felder(b: &[u8]) -> Result<Vec<Feld<'_>>, String> {
                 liste.push((nr, 0, b.get(i..i + n).ok_or("IWA: Feld abgeschnitten")?));
                 i += n;
             }
-            _ => return Err(format!("IWA: unbekannte Feldart {art}")),
+            _ => return Err(format!("IWA: unbekannte Feldart {art}").into()),
         }
     }
     Ok(liste)
@@ -468,7 +467,7 @@ fn felder(b: &[u8]) -> Result<Vec<Feld<'_>>, String> {
 /// Texte der Textspeicher (Typ 2001, Feld 3) in einem entpackten Archiv. Das
 /// Archiv ist eine Folge aus Länge, `ArchiveInfo` und den Nachrichten, deren
 /// Typ und Länge in `ArchiveInfo.message_infos` (Feld 2) stehen.
-fn iwa_texte(b: &[u8]) -> Result<Vec<String>, String> {
+fn iwa_texte(b: &[u8]) -> Gelesen<Vec<String>> {
     let (mut texte, mut i) = (Vec::new(), 0);
     while i < b.len() {
         let n = varint(b, &mut i)? as usize;
@@ -496,7 +495,7 @@ fn iwa_texte(b: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// Excel: eine Seite je Tabellenblatt, beginnend mit dem Namen des Blatts.
-fn excel(zip: &mut Zip) -> Result<Vec<String>, String> {
+fn excel(zip: &mut Zip) -> Gelesen<Vec<String>> {
     let geteilt = match eintrag(zip, "xl/sharedStrings.xml") {
         Ok(xml) => geteilte_texte(&xml)?,
         Err(_) => Vec::new(),
@@ -539,7 +538,7 @@ fn referenz(g: &BytesRef) -> String {
     }
 }
 
-fn geteilte_texte(xml: &[u8]) -> Result<Vec<String>, String> {
+fn geteilte_texte(xml: &[u8]) -> Gelesen<Vec<String>> {
     let mut leser = Reader::from_reader(xml);
     let mut puffer = Vec::new();
     let (mut liste, mut aktuell, mut in_t) = (Vec::new(), String::new(), false);
@@ -559,7 +558,7 @@ fn geteilte_texte(xml: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// Name und Beziehungs-Id der Blätter aus `workbook.xml`.
-fn blaetter(xml: &[u8]) -> Result<Vec<(String, String)>, String> {
+fn blaetter(xml: &[u8]) -> Gelesen<Vec<(String, String)>> {
     let mut leser = Reader::from_reader(xml);
     let mut puffer = Vec::new();
     let mut liste = Vec::new();
@@ -579,7 +578,7 @@ fn blaetter(xml: &[u8]) -> Result<Vec<(String, String)>, String> {
 }
 
 /// Beziehungen Id → Ziel aus einer `.rels`-Datei.
-fn beziehungen(xml: &[u8]) -> Result<HashMap<String, String>, String> {
+fn beziehungen(xml: &[u8]) -> Gelesen<HashMap<String, String>> {
     let mut leser = Reader::from_reader(xml);
     let mut puffer = Vec::new();
     let mut ziele = HashMap::new();
@@ -599,7 +598,7 @@ fn beziehungen(xml: &[u8]) -> Result<HashMap<String, String>, String> {
 }
 
 /// Zellen eines Blatts: Zellen mit Tab, Zeilen mit Zeilenumbruch.
-fn blatt(xml: &[u8], geteilt: &[String]) -> Result<String, String> {
+fn blatt(xml: &[u8], geteilt: &[String]) -> Gelesen<String> {
     let mut leser = Reader::from_reader(xml);
     let mut puffer = Vec::new();
     let mut text = String::new();
@@ -838,7 +837,7 @@ mod tests {
         zip_schreiben(&ppt, &[("ppt/slides/slide1.xml", "<p:sld/>")]);
         match lesen(&ppt) {
             Ok(i) => assert_eq!(i.hinweis, Some(crate::textformate::GROB)),
-            Err(f) => assert!(f.contains("PowerPoint"), "{f}"),
+            Err(f) => assert!(f.meldung.contains("PowerPoint"), "{f}"),
         }
         // RTF, HTML und Text mit alter Endung
         let rtf = schreiben(d, "rtf.doc", br"{\rtf1\ansi Hallo aus RTF\par}");
@@ -849,7 +848,7 @@ mod tests {
         assert_eq!(texte(&lesen(&text).unwrap()), ["Name;Ort\nKim;Stuttgart"]);
         // Fremdes Binärformat ohne lesbaren Text
         let fremd = schreiben(d, "fremd.doc", &[0u8, 1, 2, 3, 0xFF, 0xFE, 7, 0, 9, 1]);
-        assert_eq!(lesen(&fremd).unwrap_err(), crate::altoffice::VOR_97);
+        assert_eq!(lesen(&fremd).unwrap_err().meldung, crate::altoffice::VOR_97);
     }
 
     /// Scheitert jeder Leser, kommen lesbare Zeichenfolgen ins Register (v0.0.9).
@@ -878,7 +877,7 @@ mod tests {
         assert!(texte(&lesen(&schreiben(d, "a.htm", b"<html><body>Seite</body></html>")).unwrap())[0].contains("Seite"));
         assert!(texte(&lesen(&schreiben(d, "a.vcf", b"BEGIN:VCARD\r\nFN:Kim Sieber\r\nEND:VCARD\r\n")).unwrap())[0]
             .contains("Kim Sieber"));
-        assert_eq!(lesen(&schreiben(d, "a.abc", b"x")).unwrap_err(), "Format abc wird nicht gelesen");
+        assert_eq!(lesen(&schreiben(d, "a.abc", b"x")).unwrap_err().meldung, "Format abc wird nicht gelesen");
     }
 
     #[test]
@@ -897,10 +896,10 @@ mod tests {
         assert!(t.ends_with("X\nY"), "{t:?}");
         let kaputt = tmp.path().join("kaputt.docx");
         zip_schreiben(&kaputt, &[("word/document.xml", "<w:document><w:t>a</w:x>")]);
-        assert!(lesen(&kaputt).unwrap_err().starts_with("XML"));
+        assert!(lesen(&kaputt).unwrap_err().meldung.starts_with("XML"));
         let ohne = tmp.path().join("ohne.docx");
         zip_schreiben(&ohne, &[("anderes.xml", "<a/>")]);
-        assert!(lesen(&ohne).unwrap_err().contains("fehlt im Dokument"));
+        assert!(lesen(&ohne).unwrap_err().meldung.contains("fehlt im Dokument"));
     }
 
     /// Pages und Keynote vor 2013: XML in `index.xml` oder gepackt (v0.0.9).
@@ -927,25 +926,25 @@ mod tests {
         zip_schreiben(&leer, &[("x", "")]);
         match lesen(&leer) {
             Ok(i) => assert_eq!(i.hinweis, Some(crate::textformate::GROB)),
-            Err(f) => assert!(f.contains("vor 2013"), "{f}"),
+            Err(f) => assert!(f.meldung.contains("vor 2013"), "{f}"),
         }
     }
 
     #[test]
     fn iwa_fehler() {
         // Block länger als die Daten
-        assert!(iwa_entpacken(&[0, 10, 0, 0, 1, 2]).unwrap_err().contains("abgeschnitten"));
+        assert!(iwa_entpacken(&[0, 10, 0, 0, 1, 2]).unwrap_err().meldung.contains("abgeschnitten"));
         // Zahl ohne Ende, zu lang, abgeschnitten
         let mut i = 0;
-        assert!(varint(&[0xFF; 11], &mut i).unwrap_err().contains("zu lang"));
+        assert!(varint(&[0xFF; 11], &mut i).unwrap_err().meldung.contains("zu lang"));
         i = 0;
-        assert!(varint(&[0x80], &mut i).unwrap_err().contains("abgeschnitten"));
+        assert!(varint(&[0x80], &mut i).unwrap_err().meldung.contains("abgeschnitten"));
         // Feldarten: 1 (8 Byte) und 5 (4 Byte) werden übersprungen, 3 ist unbekannt
         let f = felder(&[1 << 3 | 1, 0, 0, 0, 0, 0, 0, 0, 0, 2 << 3 | 5, 0, 0, 0, 0, 3 << 3, 7]).unwrap();
         assert_eq!(f, vec![(3, 7, &[][..])]);
-        assert!(felder(&[1 << 3 | 3]).unwrap_err().contains("Feldart"));
-        assert!(felder(&[1 << 3 | 2, 5, 1]).unwrap_err().contains("Feld abgeschnitten"));
-        assert!(iwa_texte(&[5, 1]).unwrap_err().contains("Kopf"));
+        assert!(felder(&[1 << 3 | 3]).unwrap_err().meldung.contains("Feldart"));
+        assert!(felder(&[1 << 3 | 2, 5, 1]).unwrap_err().meldung.contains("Feld abgeschnitten"));
+        assert!(iwa_texte(&[5, 1]).unwrap_err().meldung.contains("Kopf"));
     }
 
     /// Fehlerpfade beim Lesen (v0.1.2): fehlende Dateien, kaputte Archive.
@@ -960,7 +959,7 @@ mod tests {
         zip_schreiben(&gz, &[("index.xml.gz", "kein gzip")]);
         match lesen(&gz) {
             Ok(i) => assert_eq!(i.hinweis, Some(crate::textformate::GROB)),
-            Err(f) => assert!(f.starts_with("iWork '09"), "{f}"),
+            Err(f) => assert!(f.meldung.starts_with("iWork '09"), "{f}"),
         }
         // IWA mit kaputtem Snappy-Block
         let iwa_kaputt = tmp.path().join("kaputt.key");
@@ -970,7 +969,7 @@ mod tests {
         z.finish().unwrap();
         match lesen(&iwa_kaputt) {
             Ok(i) => assert_eq!(i.hinweis, Some(crate::textformate::GROB)),
-            Err(f) => assert!(f.starts_with("IWA"), "{f}"),
+            Err(f) => assert!(f.meldung.starts_with("IWA"), "{f}"),
         }
     }
 
@@ -997,7 +996,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("kaputt.docx");
         std::fs::write(&p, b"kein zip").unwrap();
-        assert!(lesen(&p).unwrap_err().contains("kein gültiges Office-Dokument"));
+        assert!(lesen(&p).unwrap_err().meldung.contains("kein gültiges Office-Dokument"));
         assert!(lesen(Path::new("x.doc")).is_err());
         assert_eq!(kuerzen("ä".repeat(MAX_ZEICHEN)).len(), MAX_ZEICHEN);
     }
@@ -1039,12 +1038,34 @@ mod tests {
         zip_schreiben(&p, &[("word/document.xml", &"x".repeat(5000))]);
         let mut zip = oeffnen(&p).unwrap();
         let fehler = eintrag_begrenzt(&mut zip, "word/document.xml", 1000).unwrap_err();
-        assert!(fehler.starts_with(ZU_GROSS), "{fehler}");
+        assert!(fehler.ist(Art::ZuGross) && fehler.meldung.starts_with("zu groß: "), "{fehler}");
         assert_eq!(eintrag_begrenzt(&mut zip, "word/document.xml", 5000).unwrap().len(), 5000);
         // IWA: die Größe jedes Blocks wird vor dem Entpacken geprüft
         let daten = iwa(&["Text"]);
-        assert!(iwa_entpacken_begrenzt(&daten, 3).unwrap_err().starts_with(ZU_GROSS));
+        assert!(iwa_entpacken_begrenzt(&daten, 3).unwrap_err().ist(Art::ZuGross));
         assert!(iwa_entpacken_begrenzt(&daten, 1000).is_ok());
+    }
+
+    #[test]
+    fn verschluesselte_alte_datei_ohne_groben_rueckfall() {
+        // Excel 5 mit Kennwortschutz (FILEPASS): Der grobe Rückfall läse nur
+        // Zufallszeichen. Entschieden wird an der Art, nicht am Text (v0.1.7).
+        let satz = |art: u16, inhalt: &[u8]| {
+            let mut s = art.to_le_bytes().to_vec();
+            s.extend((inhalt.len() as u16).to_le_bytes());
+            s.extend(inhalt);
+            s
+        };
+        let mut d = satz(0x0809, &[0, 5, 5, 0, 0, 0, 0, 0]);
+        d.extend(satz(0x002F, &[0, 0, 0, 0]));
+        d.extend(satz(0x000A, &[]));
+        // Lesbarer Text in einem weiteren Datensatz: Ihn fände der Rückfall
+        d.extend(satz(0x0099, b"Lesbarer Text, den der Rueckfall sonst finden wuerde"));
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("geschuetzt.xls");
+        std::fs::write(&p, d).unwrap();
+        let f = lesen(&p).unwrap_err();
+        assert!(f.ist(Art::Verschluesselt), "{f}");
     }
 
     #[test]
@@ -1055,9 +1076,9 @@ mod tests {
             let p = tmp.path().join(name);
             std::fs::File::create(&p).unwrap().set_len(MAX_ENTPACKT + 1).unwrap();
             let fehler = lesen(&p).unwrap_err();
-            assert!(!fehler.is_empty(), "{name}");
+            assert!(!fehler.meldung.is_empty(), "{name}");
             if name.ends_with(".doc") {
-                assert!(fehler.starts_with(ZU_GROSS), "{fehler}");
+                assert!(fehler.ist(Art::ZuGross) && fehler.meldung.starts_with("zu groß: "), "{fehler}");
             }
         }
     }

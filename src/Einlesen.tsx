@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { alsDauer, alsZahl, alsZeitpunkt } from "./format";
 import { useTaetigkeit } from "./taetigkeit";
+import { fehlertext } from "./fehler";
 
 /**
  * Dateibaum einlesen, mit Rückfrage (v0.0.7): Würde der Abgleich Einträge entfernen, ändert der
@@ -38,7 +39,7 @@ export function useEinlesen() {
         geaendertMelden();
       }
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setLaeuft(false);
     }
@@ -144,7 +145,7 @@ export function VermisstListe({ ordner }: { ordner: OrdnerBestand[] }) {
       const n = await ordnerEntfernen(o.ordner);
       fertig(o.ordner, `${alsZahl(n)} Einträge entfernt, Regel gelöscht.`);
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setArbeitet(null);
     }
@@ -157,7 +158,7 @@ export function VermisstListe({ ordner }: { ordner: OrdnerBestand[] }) {
       await astHinzufuegen(ort, o.ordner, true);
       fertig(o.ordner, "Neuer Ort zugewiesen. Bitte den Dateibaum erneut einlesen.");
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 

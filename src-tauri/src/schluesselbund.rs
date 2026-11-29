@@ -8,6 +8,30 @@
 
 use std::path::Path;
 
+use registerwerk_core::anwendung::schluessel::{Schluesselbund, Schluesselverwaltung};
+use registerwerk_core::{Ergebnis, Fehler};
+
+/// Die Schlüssel dieses Geräts (`anwendung::schluessel`).
+pub static SCHLUESSEL: Schluesselverwaltung<System> = Schluesselverwaltung::neu(System);
+
+/// Der Schlüsselbund des Systems.
+pub struct System;
+
+impl Schluesselbund for System {
+    fn lesen(&self, ordner: &Path) -> Ergebnis<Option<String>> {
+        lesen(ordner).map_err(Fehler::Schluesselbund)
+    }
+    fn speichern(&self, ordner: &Path, schluessel: &str) -> Ergebnis<()> {
+        speichern(ordner, schluessel).map_err(Fehler::Schluesselbund)
+    }
+    fn entfernen(&self, ordner: &Path) -> Ergebnis<()> {
+        entfernen(ordner).map_err(Fehler::Schluesselbund)
+    }
+    fn dauerhaft(&self) -> bool {
+        DAUERHAFT
+    }
+}
+
 /// Name des Dienstes im Schlüsselbund.
 #[cfg(target_os = "macos")]
 const DIENST: &str = "Registerwerk: Register-Schlüssel";
@@ -19,7 +43,7 @@ fn konto(ordner: &Path) -> String {
 /// Liest den Schlüssel für das Register in `ordner`. `Ok(None)`, wenn es
 /// keinen Eintrag gibt.
 #[cfg(target_os = "macos")]
-pub fn lesen(ordner: &Path) -> Result<Option<String>, String> {
+fn lesen(ordner: &Path) -> Result<Option<String>, String> {
     use security_framework::passwords::get_generic_password;
     match get_generic_password(DIENST, &konto(ordner)) {
         Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| "Eintrag im Schlüsselbund ist beschädigt".into()),
@@ -30,14 +54,14 @@ pub fn lesen(ordner: &Path) -> Result<Option<String>, String> {
 
 /// Legt den Schlüssel ab oder ersetzt einen vorhandenen Eintrag.
 #[cfg(target_os = "macos")]
-pub fn speichern(ordner: &Path, schluessel: &str) -> Result<(), String> {
+fn speichern(ordner: &Path, schluessel: &str) -> Result<(), String> {
     security_framework::passwords::set_generic_password(DIENST, &konto(ordner), schluessel.as_bytes())
         .map_err(|f| format!("Schlüsselbund: {f}"))
 }
 
 /// Entfernt den Eintrag. Kein Fehler, wenn es keinen gibt.
 #[cfg(target_os = "macos")]
-pub fn entfernen(ordner: &Path) -> Result<(), String> {
+fn entfernen(ordner: &Path) -> Result<(), String> {
     match security_framework::passwords::delete_generic_password(DIENST, &konto(ordner)) {
         Ok(()) => Ok(()),
         Err(f) if f.code() == ERR_NICHT_GEFUNDEN => Ok(()),
@@ -50,18 +74,18 @@ pub fn entfernen(ordner: &Path) -> Result<(), String> {
 const ERR_NICHT_GEFUNDEN: i32 = -25300;
 
 #[cfg(not(target_os = "macos"))]
-pub fn lesen(ordner: &Path) -> Result<Option<String>, String> {
+fn lesen(ordner: &Path) -> Result<Option<String>, String> {
     let _ = konto(ordner);
     Ok(None)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn speichern(_ordner: &Path, _schluessel: &str) -> Result<(), String> {
+fn speichern(_ordner: &Path, _schluessel: &str) -> Result<(), String> {
     Err("Der Schlüsselbund ist auf diesem System noch nicht angebunden. Der Schlüssel gilt nur bis zum Beenden.".into())
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn entfernen(_ordner: &Path) -> Result<(), String> {
+fn entfernen(_ordner: &Path) -> Result<(), String> {
     Ok(())
 }
 

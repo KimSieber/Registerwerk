@@ -108,6 +108,22 @@ pub fn dropbox_platzhalter_setzen(_pfad: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Dateikoordination an einer lokalen Datei: kehrt zurück, ohne Fehler,
+    /// und lässt die Datei unverändert. Ein Pfad, der kein UTF-8 ist, wird
+    /// abgelehnt (v0.1.7). Das Laden aus der Dropbox selbst lässt sich nur
+    /// von Hand prüfen.
+    #[test]
+    fn anfordern_einer_lokalen_datei() {
+        use std::os::unix::ffi::OsStrExt;
+        let datei = std::env::temp_dir().join(format!("registerwerk-macos-anfordern-{}.txt", std::process::id()));
+        std::fs::write(&datei, b"lokal").unwrap();
+        assert_eq!(anfordern(&datei), Ok(()));
+        assert_eq!(std::fs::read(&datei).unwrap(), b"lokal");
+        let _ = std::fs::remove_file(&datei);
+        let kein_utf8 = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff.pdf"));
+        assert_eq!(anfordern(kein_utf8), Err("Pfad ist kein gültiges UTF-8".to_string()));
+    }
+
     /// Kennzeichen setzen und lesen, Fehler bei ungültigem und fehlendem Pfad (v0.1.2).
     #[test]
     fn kennzeichen_der_dropbox() {

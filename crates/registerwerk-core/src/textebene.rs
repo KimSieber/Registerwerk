@@ -927,6 +927,29 @@ mod tests {
         }
     }
 
+    /// Ein Scan mit Standard-Verschlüsselung (RC4, 40 Bit) im Trailer. Der
+    /// Inhalt bleibt unverschlüsselt, für die Prüfung zählt nur die Angabe.
+    fn verschluesseltes_pdf() -> Vec<u8> {
+        let mut doc = Document::load_mem(&scan_pdf(0)).unwrap();
+        let schutz = doc.add_object(dictionary! {
+            "Filter" => "Standard", "V" => 1, "R" => 2, "Length" => 40, "P" => -4,
+            "O" => Object::string_literal(vec![1u8; 32]), "U" => Object::string_literal(vec![2u8; 32]),
+        });
+        doc.trailer.set("Encrypt", Object::Reference(schutz));
+        let id = Object::string_literal(vec![3u8; 16]);
+        doc.trailer.set("ID", Object::Array(vec![id.clone(), id]));
+        let mut d = Vec::new();
+        doc.save_to(&mut d).unwrap();
+        d
+    }
+
+    #[test]
+    fn verschluesselte_pdf_wird_nicht_angefasst() {
+        let original = verschluesseltes_pdf();
+        assert!(Document::load_mem(&original).unwrap().is_encrypted());
+        assert_eq!(einbetten(&original, &[ebene(1)]).unwrap_err(), "PDF ist verschlüsselt");
+    }
+
     #[test]
     fn einbetten_haengt_nur_an() {
         let original = scan_pdf(0);

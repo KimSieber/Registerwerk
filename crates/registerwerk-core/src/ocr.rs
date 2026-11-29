@@ -31,6 +31,7 @@ use pdfium_render::prelude::*;
 use rusqlite::params;
 use serde::Serialize;
 
+use crate::lesefehler::{Art, Gelesen, Lesefehler};
 use crate::guete::{self, Zaehlung};
 use crate::inhalte::Fortschritt;
 use crate::register::{Register, INHALT_VERFAHREN};
@@ -515,14 +516,14 @@ pub fn rendern(seite: &PdfPage) -> Result<(Graubild, u32), String> {
 }
 
 /// Rendert die Seiten `nummern` einer PDF und übergibt sie einzeln an `seite`.
-/// Gibt `seite` `false` zurück, endet das Rendern mit
-/// [`ABGEBROCHEN`](crate::vorschauen::ABGEBROCHEN).
+/// Gibt `seite` `false` zurück, endet das Rendern mit einem Fehler der Art
+/// [`Art::Abgebrochen`](crate::lesefehler::Art::Abgebrochen).
 pub fn pdf_rendern(
     pdfium: &Pdfium,
     pfad: &Path,
     nummern: &[u32],
     seite: &mut dyn FnMut(u32, Graubild, u32) -> bool,
-) -> Result<(), String> {
+) -> Gelesen<()> {
     let dokument = pdfium.load_pdf_from_file(pfad, None).map_err(|e| format!("{e:?}"))?;
     let seiten = dokument.pages();
     for &nr in nummern {
@@ -530,7 +531,7 @@ pub fn pdf_rendern(
         let s = seiten.get(index).map_err(|e| format!("Seite {nr}: {e:?}"))?;
         let (bild, dpi) = rendern(&s)?;
         if !seite(nr, bild, dpi) {
-            return Err(crate::vorschauen::ABGEBROCHEN.into());
+            return Err(Lesefehler::abgebrochen());
         }
     }
     Ok(())
@@ -567,7 +568,7 @@ pub fn erkennen<R, A>(
     abbrechen: &AtomicBool,
 ) -> Ergebnis<OcrErgebnis>
 where
-    R: FnMut(&Path, &[u32], &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Result<(), String> + Send,
+    R: FnMut(&Path, &[u32], &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Gelesen<()> + Send,
     A: Fn() -> Result<ErkennerFn, String> + Sync,
 {
     let start = Instant::now();
@@ -613,6 +614,9 @@ where
                 (arbeit, leer, pixel)
             }));
         }
+        // Nur die Fäden halten den Empfänger. Stürzen alle ab, scheitert das
+        // Senden, und der Lauf endet, statt ewig zu warten (v0.1.7).
+        drop(auftrag_rx);
 
         let liste_r = &liste;
         let orte = konfig;
@@ -655,10 +659,11 @@ where
                     ok
                 });
                 gesamt += t0.elapsed();
-                if matches!(&ergebnis, Err(f) if f == crate::vorschauen::ABGEBROCHEN) {
+                if matches!(&ergebnis, Err(f) if f.ist(Art::Abgebrochen)) {
                     abgebrochen = true;
                     break;
                 }
+                let ergebnis = ergebnis.map_err(String::from);
                 let _ = tx.send(Meldung::Datei { nr, ergebnis });
             }
             (abgebrochen, gesamt.saturating_sub(wartet), wartet)
@@ -822,13 +827,13 @@ mod tests {
     }
 
     /// Rendert jede Seite als 1×1-Bild, dessen Pixel die Seitennummer trägt.
-    fn testrendern(pfad: &Path, nummern: &[u32], seite: &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Result<(), String> {
+    fn testrendern(pfad: &Path, nummern: &[u32], seite: &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Gelesen<()> {
         if pfad.ends_with("kaputt.pdf") {
             return Err("keine gültige PDF oder beschädigt".into());
         }
         for &nr in nummern {
             if !seite(nr, Graubild { breite: 1, hoehe: 1, grau: vec![nr as u8] }, DPI) {
-                return Err(crate::vorschauen::ABGEBROCHEN.into());
+                return Err(crate::lesefehler::Lesefehler::abgebrochen());
             }
         }
         Ok(())
@@ -1018,8 +1023,8 @@ mod tests {
         // A4 mit 300 dpi: 2479 oder 2480 px breit, je nach Rundung von PDFium
         assert_eq!(seiten.len(), 1);
         assert!(seiten[0].0 == 2 && (2479..=2480).contains(&seiten[0].1) && seiten[0].2 == 300, "{seiten:?}");
-        assert!(pdf_rendern(pdfium(), &test_pdf(), &[3], &mut |_, _, _| true).unwrap_err().starts_with("Seite 3"));
-        assert!(pdf_rendern(pdfium(), &test_pdf(), &[0], &mut |_, _, _| true).unwrap_err().contains("ungültig"));
+        assert!(pdf_rendern(pdfium(), &test_pdf(), &[3], &mut |_, _, _| true).unwrap_err().meldung.starts_with("Seite 3"));
+        assert!(pdf_rendern(pdfium(), &test_pdf(), &[0], &mut |_, _, _| true).unwrap_err().meldung.contains("ungültig"));
         let tmp = tempfile::tempdir().unwrap();
         let kaputt = tmp.path().join("kaputt.pdf");
         std::fs::write(&kaputt, b"nichts").unwrap();
@@ -1029,6 +1034,64 @@ mod tests {
     /// Fortschritt, der nichts tut. Eine Funktion statt `|_| {}`: Diese wird
     /// in allen Tests geteilt und zählt nur einmal für die Abdeckung.
     fn still(_: &crate::Fortschritt) {}
+
+    /// Erkenner, der bei Seite 2 von scan.pdf abstürzt (Panik in Tesseract
+    /// oder in der Anbindung).
+    fn absturz_erkenner() -> Result<ErkennerFn, String> {
+        let mut gut = testerkenner()?;
+        Ok(Box::new(move |bild: &Graubild, dpi: u32| {
+            if bild.grau[0] == 2 {
+                panic!("Erkenner abgestürzt");
+            }
+            gut(bild, dpi)
+        }))
+    }
+
+    /// Führt `erkennen` in einem eigenen Faden aus und wartet höchstens 20 s:
+    /// Ein Lauf, der hängt, lässt den Test scheitern statt ewig zu warten.
+    fn mit_frist(faeden: usize, rendern: fn(&Path, &[u32], &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Gelesen<()>)
+        -> (OcrErgebnis, Register)
+    {
+        let (tmp, konfig, mut register) = aufbauen();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let e = erkennen(&konfig, &mut register, rendern, absturz_erkenner, faeden, still, &AtomicBool::new(false));
+            let _ = tx.send((e, register));
+            drop(tmp);
+        });
+        let (e, register) = rx.recv_timeout(Duration::from_secs(20)).expect("Lauf hängt nach dem Absturz eines Fadens");
+        (e.unwrap(), register)
+    }
+
+    /// Wie `testrendern`, schickt jede Seite aber 50-mal: mehr, als der
+    /// Puffer zwischen Rendern und Erkennen fasst.
+    fn viel_rendern(pfad: &Path, nummern: &[u32], seite: &mut dyn FnMut(u32, Graubild, u32) -> bool) -> Gelesen<()> {
+        for &nr in nummern {
+            for _ in 0..50 {
+                if !seite(nr, Graubild { breite: 1, hoehe: 1, grau: vec![nr as u8] }, DPI) {
+                    return Err(crate::lesefehler::Lesefehler::abgebrochen());
+                }
+            }
+        }
+        let _ = pfad;
+        Ok(())
+    }
+
+    #[test]
+    fn absturz_eines_fadens_haelt_den_lauf_nicht_an() {
+        let (e, register) = mit_frist(2, testrendern);
+        // kaputt.pdf (Fehler) und leer.pdf sind festgehalten, scan.pdf bleibt offen
+        assert_eq!(e.erkannt + e.fehler, 2);
+        let offen: Vec<String> = register.ocr_ausstehend().unwrap().into_iter().map(|a| a.pfad).collect();
+        assert_eq!(offen, ["A/scan.pdf"]);
+    }
+
+    #[test]
+    fn absturz_des_letzten_fadens_beendet_den_lauf() {
+        let (e, register) = mit_frist(1, viel_rendern);
+        assert!(e.abgebrochen, "ohne Erkenner kann der Lauf nicht weiter");
+        assert!(!register.ocr_ausstehend().unwrap().is_empty());
+    }
 
     #[test]
     fn fehlender_erkenner_beendet_den_lauf() {

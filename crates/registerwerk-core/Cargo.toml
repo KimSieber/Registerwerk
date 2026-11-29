@@ -66,3 +66,5 @@ rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"]
 tempfile = "3"
 # Schreibt OLE-Verbunddateien für die Tests der eigenen Leser (v0.1.4)
 cfb = "0.16"
+# Prüft die Form der Fehler für die Oberfläche (v0.1.7). Schon über Tauri im Lock
+serde_json = "1"

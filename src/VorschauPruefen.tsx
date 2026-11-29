@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { DateiVorschau, Fall, SeitenText, dateienMitVorschau, seitentexte, vorschauUrl } from "./api";
 import { alsZahl } from "./format";
+import { fehlertext } from "./fehler";
 
 const FALL_TEXT: Record<Fall, string> = {
   ohne_text: "ohne Text",
@@ -33,7 +34,7 @@ export default function VorschauPruefen({ neuLaden }: { neuLaden: number }) {
           setFehler(null);
           setGewaehlt((g) => l.find((d) => d.id === g?.id) ?? l[0] ?? null);
         })
-        .catch((e) => gueltig && setFehler(String(e)));
+        .catch((e) => gueltig && setFehler(fehlertext(e)));
     }, 200);
     return () => {
       gueltig = false;
@@ -48,7 +49,7 @@ export default function VorschauPruefen({ neuLaden }: { neuLaden: number }) {
     if (dateiId === undefined || !textZeigen) return;
     seitentexte(dateiId)
       .then((t) => gueltig && setTexte(t))
-      .catch((e) => gueltig && setFehler(String(e)));
+      .catch((e) => gueltig && setFehler(fehlertext(e)));
     return () => {
       gueltig = false;
     };

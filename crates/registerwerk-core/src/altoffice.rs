@@ -15,6 +15,7 @@
 //! deren Kopf um zwei Byte versetzt ist. Excel 5 und 95 liest `biff.rs`, wenn
 //! `calamine` scheitert. Verschlüsselte Dateien werden nicht gelesen.
 
+use crate::lesefehler::{Art, Gelesen, Lesefehler};
 use std::path::Path;
 
 use crate::dokumente::MAX_ZEICHEN;
@@ -25,7 +26,7 @@ const MAX_STROM: u64 = 256 * 1024 * 1024;
 
 use crate::ole::Verbund;
 
-fn oeffnen(pfad: &Path) -> Result<Verbund, String> {
+fn oeffnen(pfad: &Path) -> Gelesen<Verbund> {
     let daten = std::fs::read(pfad).map_err(|e| e.to_string())?;
     if daten.starts_with(b"{\\rtf") {
         return Err("RTF mit der Endung eines Office-Dokuments wird nicht gelesen".into());
@@ -33,15 +34,16 @@ fn oeffnen(pfad: &Path) -> Result<Verbund, String> {
     // Word, Excel und PowerPoint 97 bis 2003 sind OLE-Verbunddateien. Ohne
     // deren Kennung ist es ein älteres Format (vor 1997) oder ein fremdes.
     if !daten.starts_with(&crate::ole::KENNUNG) {
+        // Wie bis v0.1.6 ohne eigene Art: Die Suche nach dem Dokumentkopf läuft trotzdem
         return Err(VOR_97.into());
     }
-    Verbund::oeffnen(daten).map_err(|e| format!("Office-Datei beschädigt oder nicht lesbar ({e})"))
+    Verbund::oeffnen(daten).map_err(|e| format!("Office-Datei beschädigt oder nicht lesbar ({e})").into())
 }
 
 /// Meldung für Office-Dateien ohne OLE-Kennung (v0.0.9).
 pub const VOR_97: &str = "älteres Office-Format (vor 97) oder fremdes Format, wird nicht gelesen";
 
-fn strom(ole: &Verbund, name: &str) -> Result<Vec<u8>, String> {
+fn strom(ole: &Verbund, name: &str) -> Gelesen<Vec<u8>> {
     let mut daten = ole.strom(name).ok_or_else(|| format!("{name} fehlt im Dokument"))?;
     daten.truncate(MAX_STROM as usize);
     Ok(daten)
@@ -69,12 +71,12 @@ fn utf16(daten: &[u8]) -> impl Iterator<Item = char> + '_ {
 
 /// Text eines Word-Dokuments (Word 6 bis 2003): Haupttext, Fußnoten, Kopf-
 /// und Fußzeilen, in der Reihenfolge der Datei.
-pub fn word(pfad: &Path) -> Result<String, String> {
+pub fn word(pfad: &Path) -> Gelesen<String> {
     let ole = oeffnen(pfad)?;
     let ergebnis = strom(&ole, "WordDocument").and_then(|dok| word_text(&dok, |name| strom(&ole, name)));
     match ergebnis {
         Ok(text) => Ok(text),
-        Err(meldung) if !meldung.contains("verschlüsselt") && !meldung.contains("vor Word 6") => {
+        Err(meldung) if !meldung.ist(Art::Verschluesselt) && !meldung.ist(Art::NichtUnterstuetzt) => {
             // Beschädigtes Verzeichnis der Verbunddatei: Den Kopf des Dokuments
             // (FIB) direkt an den Sektorgrenzen suchen. Kleine Dokumente stehen
             // meist zusammenhängend in der Datei (v0.0.9).
@@ -97,7 +99,7 @@ fn word_suchen(roh: &[u8]) -> Option<String> {
             if matches!(kennung, Some(0xA5DC | 0xA5EC)) && (0x0065..0x00C1).contains(&n_fib) {
                 // Die Stellen im Kopf zählen ab dem Anfang des Stroms
                 let dok = &roh[stelle..];
-                let kein_strom = |_: &str| Err::<Vec<u8>, String>("kein Tabellenstrom".into());
+                let kein_strom = |_: &str| Err::<Vec<u8>, Lesefehler>("kein Tabellenstrom".into());
                 if let Ok(text) = word_text(dok, kein_strom) {
                     if text.chars().filter(|z| z.is_alphabetic()).count() >= 10 {
                         return Some(text);
@@ -112,7 +114,7 @@ fn word_suchen(roh: &[u8]) -> Option<String> {
 
 /// Text aus dem Strom `WordDocument`. `tabelle` liefert für Word 97 den
 /// Tabellenstrom.
-fn word_text(dok: &[u8], tabelle: impl Fn(&str) -> Result<Vec<u8>, String>) -> Result<String, String> {
+fn word_text(dok: &[u8], tabelle: impl Fn(&str) -> Gelesen<Vec<u8>>) -> Gelesen<String> {
     let dok = dok.to_vec();
     let kaputt = || "Word-Dokument ist beschädigt".to_string();
     // Manche Word-6-Dateien tragen zwei Nullbytes vor dem Kopf. Die Stellen
@@ -121,7 +123,7 @@ fn word_text(dok: &[u8], tabelle: impl Fn(&str) -> Result<Vec<u8>, String>) -> R
     let n_fib = u16_bei(&dok, kopf + 2).ok_or_else(kaputt)?;
     let merkmale = u16_bei(&dok, kopf + 0x0A).ok_or_else(kaputt)?;
     if merkmale & 0x0100 != 0 {
-        return Err("Word-Dokument ist verschlüsselt".into());
+        return Err(Lesefehler::verschluesselt("Word-Dokument ist verschlüsselt"));
     }
     let roh: Vec<char> = if n_fib >= 0x00C1 {
         // Word 97 bis 2003: Stücktabelle im Tabellenstrom
@@ -144,7 +146,7 @@ fn word_text(dok: &[u8], tabelle: impl Fn(&str) -> Result<Vec<u8>, String>) -> R
             dok.get(von..bis.min(dok.len())).ok_or_else(kaputt)?.iter().map(|&b| cp1252(b)).collect()
         }
     } else {
-        return Err("Word-Dokumente vor Word 6 werden nicht gelesen".into());
+        return Err(Lesefehler::nicht_unterstuetzt("Word-Dokumente vor Word 6 werden nicht gelesen"));
     };
     Ok(word_bereinigen(roh))
 }
@@ -157,14 +159,14 @@ pub fn ist_word2(daten: &[u8]) -> bool {
 /// Text eines Dokuments aus Word für Windows 2 (v0.0.9): 8-Bit-Text,
 /// zusammenhängend zwischen `fcMin` und `fcMac`. Schnell gespeicherte
 /// Dokumente (mit Stücktabelle) werden nicht gelesen.
-pub fn word2(daten: &[u8]) -> Result<String, String> {
+pub fn word2(daten: &[u8]) -> Gelesen<String> {
     let kaputt = || "Word-2-Dokument ist beschädigt".to_string();
     let merkmale = u16_bei(daten, 0x0A).ok_or_else(kaputt)?;
     if merkmale & 0x0100 != 0 {
-        return Err("Word-Dokument ist verschlüsselt".into());
+        return Err(Lesefehler::verschluesselt("Word-Dokument ist verschlüsselt"));
     }
     if merkmale & 0x0004 != 0 {
-        return Err("schnell gespeichertes Word-2-Dokument wird nicht gelesen".into());
+        return Err(Lesefehler::nicht_unterstuetzt("schnell gespeichertes Word-2-Dokument wird nicht gelesen"));
     }
     let von = u32_bei(daten, 0x18).ok_or_else(kaputt)? as usize;
     let bis = u32_bei(daten, 0x1C).ok_or_else(kaputt)? as usize;
@@ -267,13 +269,13 @@ fn word_bereinigen(roh: Vec<char>) -> String {
 
 /// Text einer PowerPoint-Datei (97 bis 2003): alle Textatome der Folien und
 /// Notizen, ohne die Folienmaster. Gleicher Text steht nur einmal.
-pub fn powerpoint(pfad: &Path) -> Result<String, String> {
+pub fn powerpoint(pfad: &Path) -> Gelesen<String> {
     let ole = oeffnen(pfad)?;
     if ole.hat("EncryptedSummary") {
-        return Err("PowerPoint-Datei ist verschlüsselt".into());
+        return Err(Lesefehler::verschluesselt("PowerPoint-Datei ist verschlüsselt"));
     }
     if ole.hat("PP40") && !ole.hat("PowerPoint Document") {
-        return Err("PowerPoint 4 wird nicht gelesen".into());
+        return Err(Lesefehler::nicht_unterstuetzt("PowerPoint 4 wird nicht gelesen"));
     }
     let dok = strom(&ole, "PowerPoint Document")?;
     let mut texte: Vec<String> = Vec::new();
@@ -327,7 +329,7 @@ fn ppt_lesen(d: &[u8], tiefe: usize, texte: &mut Vec<String>) {
 
 /// Excel (97 bis 2003): eine Seite je Tabellenblatt, beginnend mit dem Namen
 /// des Blatts. Zellen mit Tab, Zeilen mit Zeilenumbruch, leere entfallen.
-pub fn excel(pfad: &Path) -> Result<Vec<String>, String> {
+pub fn excel(pfad: &Path) -> Gelesen<Vec<String>> {
     use calamine::{Data, Reader};
     // Gleiche Prüfung und Meldung wie bei Word und PowerPoint
     let ole = oeffnen(pfad)?;
@@ -342,10 +344,10 @@ pub fn excel(pfad: &Path) -> Result<Vec<String>, String> {
         return crate::biff::excel_alt(&d);
     }
     let mut mappe: calamine::Xls<_> = calamine::open_workbook(pfad).map_err(|e: calamine::XlsError| {
-        if e.to_string().contains("password") {
-            "Excel-Datei ist verschlüsselt (Kennwortschutz)".to_string()
+        if matches!(e, calamine::XlsError::Password) {
+            Lesefehler::verschluesselt("Excel-Datei ist verschlüsselt (Kennwortschutz)")
         } else {
-            format!("Excel-Datei beschädigt oder nicht lesbar ({e})")
+            format!("Excel-Datei beschädigt oder nicht lesbar ({e})").into()
         }
     })?;
     let mut seiten = Vec::new();
@@ -464,18 +466,18 @@ mod tests {
         assert_eq!(word(&p).unwrap(), "Alter Brief über Größe\nZeile zwei");
 
         ole_schreiben(&p, &[("WordDocument", &fib(0x00C1, 0x0100))]);
-        assert!(word(&p).unwrap_err().contains("verschlüsselt"));
+        assert!(word(&p).unwrap_err().ist(Art::Verschluesselt));
         ole_schreiben(&p, &[("WordDocument", &fib(0x0021, 0))]);
-        assert!(word(&p).unwrap_err().contains("vor Word 6"));
+        assert!(word(&p).unwrap_err().ist(Art::NichtUnterstuetzt));
         // Stücktabelle zeigt ins Leere
         let mut dok = fib(0x00C1, 0);
         dok[0x01A6..0x01AA].copy_from_slice(&500u32.to_le_bytes());
         ole_schreiben(&p, &[("WordDocument", &dok), ("0Table", &[0u8; 10])]);
-        assert!(word(&p).unwrap_err().contains("beschädigt"));
+        assert!(word(&p).unwrap_err().meldung.contains("beschädigt"));
         ole_schreiben(&p, &[("Anderes", b"x")]);
-        assert!(word(&p).unwrap_err().contains("WordDocument fehlt"));
+        assert!(word(&p).unwrap_err().meldung.contains("WordDocument fehlt"));
         std::fs::write(&p, b"{\\rtf1 Hallo}").unwrap();
-        assert!(word(&p).unwrap_err().contains("RTF"));
+        assert!(word(&p).unwrap_err().meldung.contains("RTF"));
         std::fs::write(&p, b"kein Office").unwrap();
         assert!(word(&p).is_err());
     }
@@ -549,12 +551,12 @@ mod tests {
             x[0x0A..0x0C].copy_from_slice(&merkmale.to_le_bytes());
             x
         };
-        assert!(word2(&mit(0x0100)).unwrap_err().contains("verschlüsselt"));
-        assert!(word2(&mit(0x0004)).unwrap_err().contains("schnell gespeichert"));
+        assert!(word2(&mit(0x0100)).unwrap_err().ist(Art::Verschluesselt));
+        assert!(word2(&mit(0x0004)).unwrap_err().ist(Art::NichtUnterstuetzt));
         let mut leer = d.clone();
         leer[0x1C..0x20].copy_from_slice(&0x80u32.to_le_bytes());
-        assert!(word2(&leer).unwrap_err().contains("beschädigt"));
-        assert!(word2(&[0xDB, 0xA5]).unwrap_err().contains("beschädigt"));
+        assert!(word2(&leer).unwrap_err().meldung.contains("beschädigt"));
+        assert!(word2(&[0xDB, 0xA5]).unwrap_err().meldung.contains("beschädigt"));
     }
 
     #[test]
@@ -571,9 +573,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("x.ppt");
         ole_schreiben(&p, &[("PP40", b"x")]);
-        assert!(powerpoint(&p).unwrap_err().contains("PowerPoint 4"));
+        assert!(powerpoint(&p).unwrap_err().meldung.contains("PowerPoint 4"));
         ole_schreiben(&p, &[("Anderes", b"x")]);
-        assert!(powerpoint(&p).unwrap_err().contains("fehlt"));
+        assert!(powerpoint(&p).unwrap_err().meldung.contains("fehlt"));
         // Kennung der Verbunddatei, dahinter nichts Brauchbares
         let mut kaputt = crate::ole::KENNUNG.to_vec();
         kaputt.extend([0u8; 100]);
@@ -603,7 +605,7 @@ mod tests {
         assert!(excel(&p).unwrap().join("\n").contains("Posten"));
 
         ole_schreiben(&p, &[("Workbook", b"kein Excel")]);
-        assert!(excel(&p).unwrap_err().contains("nicht lesbar"));
+        assert!(excel(&p).unwrap_err().meldung.contains("nicht lesbar"));
     }
 
     fn satz(art: u16, typ: u16, inhalt: &[u8]) -> Vec<u8> {
@@ -638,7 +640,7 @@ mod tests {
         ole_schreiben(&p, &[("PowerPoint Document", &dok)]);
         assert_eq!(powerpoint(&p).unwrap(), "Jahresrückblick Ärger\nPunkt eins\nPunkt zwei\nFreies Textfeld");
         ole_schreiben(&p, &[("EncryptedSummary", b"x"), ("PowerPoint Document", &dok)]);
-        assert!(powerpoint(&p).unwrap_err().contains("verschlüsselt"));
+        assert!(powerpoint(&p).unwrap_err().ist(Art::Verschluesselt));
     }
 
     #[test]

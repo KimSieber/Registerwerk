@@ -494,6 +494,47 @@ mod tests {
         assert_eq!(lzw(&[0xFF; 50], usize::MAX), None);
     }
 
+    /// Setzt Breite und Höhe im ersten Verzeichnis eines TIFF (Little Endian)
+    /// als 32-Bit-Werte.
+    fn tiff_masse_setzen(daten: &mut [u8], breite: u32, hoehe: u32) {
+        let ifd = u32::from_le_bytes(daten[4..8].try_into().unwrap()) as usize;
+        let anzahl = u16::from_le_bytes(daten[ifd..ifd + 2].try_into().unwrap()) as usize;
+        for i in 0..anzahl {
+            let e = ifd + 2 + 12 * i;
+            let wert = match u16::from_le_bytes(daten[e..e + 2].try_into().unwrap()) {
+                256 => breite,
+                257 => hoehe,
+                _ => continue,
+            };
+            daten[e + 2..e + 4].copy_from_slice(&4u16.to_le_bytes());
+            daten[e + 8..e + 12].copy_from_slice(&wert.to_le_bytes());
+        }
+    }
+
+    #[test]
+    fn grenzen_des_fax_lesers() {
+        // Die Vorlage: 400 × 120 Pixel, 204 × 98 dpi, also doppelte Zeilen
+        let vorlage = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/daten/fax_g3.tif")).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let mit = |breite: u32, hoehe: u32| {
+            let mut d = vorlage.clone();
+            tiff_masse_setzen(&mut d, breite, hoehe);
+            let p = tmp.path().join(format!("{breite}x{hoehe}.tif"));
+            std::fs::write(&p, d).unwrap();
+            p
+        };
+        assert!(fax(&mit(400, 120)).is_some(), "Vorlage mit 32-Bit-Angaben");
+        for (breite, hoehe) in [(0, 120), (400, 0), (20_001, 120), (400, 100_001)] {
+            assert!(fax(&mit(breite, hoehe)).is_none(), "{breite} × {hoehe}");
+        }
+        // 15.000 × 6.000 sind 90 Mio. Pixel, mit doppelten Zeilen 180 Mio.:
+        // über der Grenze (MAX_PIXEL)
+        assert!(15_000u64 * 6_000 < MAX_PIXEL && 15_000u64 * 6_000 * 2 > MAX_PIXEL);
+        let gross = mit(15_000, 6_000);
+        assert!(fax(&gross).is_none());
+        assert!(laden(&gross).is_err());
+    }
+
     #[test]
     fn riesige_angaben_im_dateikopf_gelten_als_kaputt() {
         // 30.000 × 100.000 Pixel laut Kopf, aber nur 4 Byte Daten (v0.1.5)

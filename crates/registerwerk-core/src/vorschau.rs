@@ -90,18 +90,18 @@ pub fn pdf_rendern(pdfium: &Pdfium, pfad: &Path, max: usize) -> Result<Vec<Bild>
 
 /// Rendert alle Seiten einer PDF und übergibt sie einzeln an `seite`.
 /// Liefert die Seitenzahl. So liegt immer nur eine Seite im Speicher.
-/// Gibt `seite` `false` zurück, endet das Rendern sofort mit
-/// [`ABGEBROCHEN`](crate::vorschauen::ABGEBROCHEN).
+/// Gibt `seite` `false` zurück, endet das Rendern sofort mit einem Fehler
+/// der Art [`Art::Abgebrochen`](crate::lesefehler::Art::Abgebrochen).
 pub fn pdf_rendern_je_seite(
     pdfium: &Pdfium,
     pfad: &Path,
     seite: &mut dyn FnMut(Bild) -> bool,
-) -> Result<u32, String> {
+) -> crate::lesefehler::Gelesen<u32> {
     let dokument = pdfium.load_pdf_from_file(pfad, None).map_err(|e| format!("{e:?}"))?;
     let mut n = 0;
     for s in dokument.pages().iter() {
         if !seite(rendern(&s)?) {
-            return Err(crate::vorschauen::ABGEBROCHEN.into());
+            return Err(crate::lesefehler::Lesefehler::abgebrochen());
         }
         n += 1;
     }
@@ -282,7 +282,7 @@ mod tests {
         assert_eq!(pdf_rendern_je_seite(pdfium(), &test_pdf(), &mut |_| { n += 1; true }).unwrap(), 2);
         assert_eq!(n, 2);
         let f = pdf_rendern_je_seite(pdfium(), &test_pdf(), &mut |_| false).unwrap_err();
-        assert_eq!(f, crate::vorschauen::ABGEBROCHEN);
+        assert!(f.ist(crate::lesefehler::Art::Abgebrochen), "{f}");
 
         // Unlesbare Datei
         let tmp = tempfile::tempdir().unwrap();

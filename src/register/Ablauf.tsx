@@ -22,6 +22,7 @@ import { GRUENDE, VermisstListe } from "../Einlesen";
 import { alsDauer, alsZahl, alsZeitpunkt } from "../format";
 import Verwaltung from "../Verwaltung";
 import { useTaetigkeit } from "../taetigkeit";
+import { fehlercode, fehlertext } from "../fehler";
 
 /**
  * Reiter „Register“ (v0.0.8): ein klarer Ablauf. Beim Öffnen der Anwendung prüft Registerwerk im
@@ -121,13 +122,13 @@ export default function Ablauf({
       });
     } catch (e) {
       // Läuft gerade ein Vorgang (etwa unter „Einzelheiten“), bleibt der letzte Stand stehen
-      const text = String(e);
+      const code = fehlercode(e);
       setFehler(
-        text.includes("angehalten")
+        code === "PruefungAngehalten"
           ? "Prüfung angehalten. Mit „Erneut prüfen“ neu starten."
-          : text.includes("läuft")
+          : code === "VorgangLaeuft"
             ? "Nicht geprüft: Unter „Einzelheiten“ läuft gerade ein Schritt. Danach erneut prüfen."
-            : text,
+            : fehlertext(e),
       );
     } finally {
       pruefLauf.current = false;
@@ -213,7 +214,7 @@ export default function Ablauf({
       });
       setErgebnis(e);
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setLaeuft(false);
       setMeldung(null);
@@ -471,7 +472,7 @@ function DateiFenster({
   useEffect(() => {
     deltaListe(filter, ordner)
       .then(setDaten)
-      .catch((e) => setFehler(String(e)));
+      .catch((e) => setFehler(fehlertext(e)));
   }, [filter, ordner]);
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {

@@ -26,6 +26,7 @@ import { NAMEN } from "./ordner/stufen";
 import VorschauPruefen from "./VorschauPruefen";
 import { useTaetigkeit } from "./taetigkeit";
 import { alsAnteil, alsDauer, alsGroesse, alsZahl, alsZeitpunkt } from "./format";
+import { fehlertext } from "./fehler";
 
 /** `eingebettet`: unter „Einzelheiten“ im Reiter „Register“ (v0.0.8), ohne eigenen Kopf. */
 export default function Verwaltung({ eingebettet = false }: { eingebettet?: boolean }) {
@@ -63,7 +64,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
     try {
       setStand(await registerStand());
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   }, []);
 
@@ -75,7 +76,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
           setInfo(i);
           if (!i.konfig_fehler) void standLaden();
         })
-        .catch((e) => setFehler(String(e)));
+        .catch((e) => setFehler(fehlertext(e)));
     void laden();
     window.addEventListener(GEAENDERT, laden);
     return () => window.removeEventListener(GEAENDERT, laden);
@@ -91,7 +92,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
     try {
       setInhaltLauf(await inhalteLesen(setFortschritt));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setVorgang(null);
       setFortschritt(null);
@@ -108,7 +109,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
     try {
       setVorschauLauf(await vorschauenErzeugen(setFortschritt));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setVorgang(null);
       setFortschritt(null);
@@ -126,7 +127,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
     try {
       setOcrLauf(await ocrAusfuehren(setFortschritt));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setVorgang(null);
       setFortschritt(null);
@@ -145,7 +146,7 @@ export default function Verwaltung({ eingebettet = false }: { eingebettet?: bool
     try {
       setTextebeneLauf(await textebeneSchreiben(probelauf, eine, setFortschritt));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setVorgang(null);
       setFortschritt(null);
@@ -556,7 +557,7 @@ function NurOnlineHinweis({ lokal, online, vorschau = false }: { lokal: number; 
   const laden = () =>
     nurOnlineOrdner(vorschau)
       .then(setOrdner)
-      .catch((e) => setFehler(String(e)));
+      .catch((e) => setFehler(fehlertext(e)));
   return (
     <div className="nur-online">
       <p className="achtung">
@@ -580,7 +581,7 @@ function NurOnlineHinweis({ lokal, online, vorschau = false }: { lokal: number; 
               <span className="nur-online__zahl">{alsZahl(o.dateien)}</span>
               <button
                 className="knopf knopf--leise"
-                onClick={() => ordnerImFinder(o.ordner).catch((e) => setFehler(String(e)))}
+                onClick={() => ordnerImFinder(o.ordner).catch((e) => setFehler(fehlertext(e)))}
               >
                 Im Finder
               </button>

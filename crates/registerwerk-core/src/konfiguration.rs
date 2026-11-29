@@ -53,7 +53,7 @@ pub struct Konfiguration {
 pub fn ast_name(name: &str) -> Ergebnis<String> {
     let name: String = name.trim().nfc().collect();
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) {
-        return Err(Fehler::Konfiguration(format!("\"{name}\" ist kein gültiger Name für einen Ast")));
+        return Err(Fehler::AstNameUngueltig(name));
     }
     Ok(name)
 }
@@ -211,9 +211,7 @@ impl Konfiguration {
         }
         .as_str())?;
         if self.aeste.contains_key(&name) {
-            return Err(Fehler::Konfiguration(format!(
-                "Einen Ast \"{name}\" gibt es schon. Bitte einen anderen Namen wählen."
-            )));
+            return Err(Fehler::AstVergeben(name));
         }
         self.aeste.insert(name.clone(), ort.to_path_buf());
         Ok(name)

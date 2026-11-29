@@ -10,6 +10,7 @@ import {
   schluesselStand,
 } from "./api";
 import { alsDauer, alsGroesse, alsZahl } from "./format";
+import { fehlertext } from "./fehler";
 
 /** Zählt die Hex-Zeichen einer Eingabe, Leerzeichen und Bindestriche zählen nicht. */
 function zeichen(text: string) {
@@ -65,7 +66,7 @@ export function SchluesselEingabe(props: { stand: SchluesselStand; fertig: () =>
       setWert("");
       props.fertig();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setArbeitet(false);
     }
@@ -139,7 +140,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
   const neuLaden = useCallback(() => {
     schluesselStand()
       .then(setStand)
-      .catch((e) => setFehler(String(e)));
+      .catch((e) => setFehler(fehlertext(e)));
   }, []);
   useEffect(() => neuLaden(), [neuLaden]);
   const [wert, setWert] = useState("");
@@ -166,7 +167,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
       // zeigt nach dem Neuladen die Sperre mit Schritt 2 (v0.1.4)
       window.location.reload();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setArbeitet(false);
     }
@@ -185,7 +186,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
       setWert("");
       if (!e.abgebrochen) props.fertig?.();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setStellt(false);
       props.laeuft(false);
@@ -201,7 +202,7 @@ export default function Verschluesselung(props: { laeuft: (l: boolean) => void; 
       // Alle Ansichten lesen neu und zeigen die Eingabe
       window.location.reload();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 

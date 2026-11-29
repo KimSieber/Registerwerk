@@ -10,6 +10,7 @@
 //! Excel 97 bis 2003 (BIFF8) liest weiter `calamine`. Verschlüsselte Mappen
 //! (Datensatz FILEPASS) werden nicht gelesen.
 
+use crate::lesefehler::{Gelesen, Lesefehler};
 use std::collections::BTreeMap;
 
 use crate::dokumente::MAX_ZEICHEN;
@@ -100,7 +101,7 @@ fn wiederfinden(daten: &[u8], ab: usize) -> Option<usize> {
 }
 
 /// Excel 2 bis 5: eine Seite je Tabellenblatt.
-pub fn excel_alt(daten: &[u8]) -> Result<Vec<String>, String> {
+pub fn excel_alt(daten: &[u8]) -> Gelesen<Vec<String>> {
     let mut namen: Vec<String> = Vec::new();
     // Je Abschnitt (BOF bis EOF) die Zellen. In BIFF5 ist der erste Abschnitt
     // die Arbeitsmappe, die weiteren sind die Blätter in der Folge der Namen.
@@ -134,7 +135,7 @@ pub fn excel_alt(daten: &[u8]) -> Result<Vec<String>, String> {
                 }
                 bofs += 1;
             }
-            0x002F => return Err("Excel-Datei ist verschlüsselt".into()),
+            0x002F => return Err(Lesefehler::verschluesselt("Excel-Datei ist verschlüsselt")),
             // BOUNDSHEET (BIFF5): Name eines Blatts
             0x0085 => {
                 let n = *d.get(6).unwrap_or(&0) as usize;
@@ -230,7 +231,7 @@ pub fn excel_alt(daten: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// Lotus 1-2-3 (WK1): eine Seite.
-pub fn lotus(daten: &[u8]) -> Result<Vec<String>, String> {
+pub fn lotus(daten: &[u8]) -> Gelesen<Vec<String>> {
     let mut zellen: BTreeMap<(u16, u16), String> = BTreeMap::new();
     let mut i = 0;
     while let (Some(art), Some(laenge)) = (u16_bei(daten, i), u16_bei(daten, i + 2)) {
@@ -385,10 +386,10 @@ mod tests {
 
     #[test]
     fn leere_und_fremde_daten() {
-        assert_eq!(excel_alt(&satz(0x0204, &[0; 8])).unwrap_err(), "keine Excel-Tabelle");
+        assert_eq!(excel_alt(&satz(0x0204, &[0; 8])).unwrap_err().meldung, "keine Excel-Tabelle");
         let mut leer = satz(0x0809, &[0, 5, 0x10, 0, 0, 0, 0, 0]);
         leer.extend(satz(0x000A, &[]));
-        assert_eq!(excel_alt(&leer).unwrap_err(), "Excel-Tabelle ohne lesbare Zellen");
+        assert_eq!(excel_alt(&leer).unwrap_err().meldung, "Excel-Tabelle ohne lesbare Zellen");
         assert!(!ist_biff(b"x") && !ist_lotus(b"\0\0\x02\0\x00\x01"));
         assert_eq!(zahl(f64::NAN), None);
         assert_eq!(zahl(0.5).as_deref(), Some("0.5"));
@@ -399,7 +400,8 @@ mod tests {
     fn meldet_verschluesselung() {
         let mut d = satz(0x0809, &[0, 5, 5, 0, 0, 0, 0, 0]);
         d.extend(satz(0x002F, &[0, 0, 0, 0]));
-        assert_eq!(excel_alt(&d).unwrap_err(), "Excel-Datei ist verschlüsselt");
+        let f = excel_alt(&d).unwrap_err();
+        assert_eq!((f.art, f.meldung.as_str()), (crate::lesefehler::Art::Verschluesselt, "Excel-Datei ist verschlüsselt"));
     }
 
     #[test]

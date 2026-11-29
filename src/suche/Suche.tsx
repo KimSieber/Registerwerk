@@ -17,6 +17,7 @@ import Grossansicht from "./Grossansicht";
 import Suchfeld, { istLeer, LEERER_FILTER, type SuchFilter } from "./Suchfeld";
 import Teiler from "./Teiler";
 import { begrenzen, DETAIL_STANDARD, ergebnisMin, lese, schreibe, type Ansicht } from "./breiten";
+import { fehlertext } from "../fehler";
 
 /** Höchstzahl der Treffer, die die Liste zeigt. */
 const MAX = 2000;
@@ -52,7 +53,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
     if (!sichtbar) return;
     sucheAngaben()
       .then(setAngaben)
-      .catch((m) => setFehler(String(m)));
+      .catch((m) => setFehler(fehlertext(m)));
   }, [sichtbar, stand]);
 
   // Suche mit kurzer Verzögerung, nur die jüngste Antwort zählt
@@ -81,7 +82,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
           setFehler(null);
           setAuswahl((a) => (a !== null && e.treffer.some((t) => t.datei === a) ? a : null));
         })
-        .catch((m) => nr === anfrage.current && setFehler(String(m)));
+        .catch((m) => nr === anfrage.current && setFehler(fehlertext(m)));
     }, 150);
     return () => window.clearTimeout(t);
   }, [filter, sichtbar, stand]);
@@ -107,7 +108,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
         const liste = seitenVon(d);
         setSeite((s) => (s !== null && liste.includes(s) ? s : (liste[0] ?? null)));
       })
-      .catch((m) => nr === detailAnfrage.current && setDetailFehler(String(m)));
+      .catch((m) => nr === detailAnfrage.current && setDetailFehler(fehlertext(m)));
     // nur bei einem anderen Dokument neu laden
   }, [treffer?.datei, stand]);
 
@@ -171,7 +172,7 @@ export default function Suche({ sichtbar }: { sichtbar: boolean }) {
     try {
       await sucheAufbauen((f) => setAufbau(f));
     } catch (m) {
-      setFehler(String(m));
+      setFehler(fehlertext(m));
     } finally {
       setAufbau(null);
       setStand((n) => n + 1);

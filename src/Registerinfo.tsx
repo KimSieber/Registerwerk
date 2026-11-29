@@ -15,6 +15,7 @@ import {
 import { alsDauer, alsGroesse, alsZahl, alsZeitpunkt } from "./format";
 import Verschluesselung from "./Verschluesselung";
 import { useTaetigkeit } from "./taetigkeit";
+import { fehlertext } from "./fehler";
 
 /**
  * Datenbank-Symbol rechts oben (v0.0.7), wie in Bilderwerk: zeigt, wo das Register liegt und wie groß
@@ -42,7 +43,7 @@ export default function Registerinfo() {
         setInfo(i);
         setFehler(null);
       })
-      .catch((e) => setFehler(String(e)));
+      .catch((e) => setFehler(fehlertext(e)));
   }, []);
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export default function Registerinfo() {
     try {
       setGeteilt(await scheibenAufteilen(setFortschritt));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setTeilt(false);
       geaendertMelden();
@@ -95,7 +96,7 @@ export default function Registerinfo() {
         setLeer(neu);
       }
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 
@@ -104,7 +105,7 @@ export default function Registerinfo() {
       const ordner = await ordnerWaehlen();
       if (ordner !== null) await uebernehmen(ordner, false);
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 
@@ -250,7 +251,7 @@ export default function Registerinfo() {
             </div>
           ) : (
             <div className="registerinfo__knoepfe">
-              <button className="knopf knopf--leise" onClick={() => registerImFinder().catch((e) => setFehler(String(e)))}>
+              <button className="knopf knopf--leise" onClick={() => registerImFinder().catch((e) => setFehler(fehlertext(e)))}>
                 Im Finder zeigen
               </button>
               <button className="knopf" onClick={() => void waehlen()}>

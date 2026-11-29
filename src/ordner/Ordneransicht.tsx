@@ -19,6 +19,7 @@ import type { Anstehend } from "../register/Ablauf";
 import { alsZahl } from "../format";
 import Pruefung from "./Pruefung";
 import { ERKLAERUNG, NAMEN, alsZeilen, ausZeilen, gleich, hatRegelnUnter, oberordner, setzen, wirksam } from "./stufen";
+import { fehlercode, fehlertext } from "../fehler";
 
 const STUFEN: Stufe[] = ["voll", "metadaten", "ausgeschlossen"];
 
@@ -71,7 +72,7 @@ export default function Ordneransicht({
       setKinder((k) => new Map(k).set(ordner, eintraege));
       setBaumFehler(null);
     } catch (e) {
-      setBaumFehler(String(e));
+      setBaumFehler(fehlertext(e));
       throw e;
     }
   }, []);
@@ -101,7 +102,7 @@ export default function Ordneransicht({
       for (const pfad of regeln.keys()) await wegOeffnen(pfad);
     })().catch((e) => {
       geladen.current = false;
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     });
   }, [sichtbar, liste, wegOeffnen]);
 
@@ -138,7 +139,7 @@ export default function Ordneransicht({
       const p = await ordnerPruefen(pfad);
       setPruefungen((alt) => new Map(alt).set(pfad, p));
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setPrueft(null);
     }
@@ -154,8 +155,9 @@ export default function Ordneransicht({
       setGewaehlt(ast);
       geaendertMelden();
     } catch (e) {
-      const text = String(e);
-      if (text.includes("gibt es schon") || text.includes("kein gültiger Name")) {
+      const text = fehlertext(e);
+      const code = fehlercode(e);
+      if (code === "AstVergeben" || code === "AstNameUngueltig") {
         setNameFrage({ ort, name: name ?? ort.split(/[\\/]/).filter(Boolean).pop() ?? "", hinweis: text });
       } else {
         setFehler(text);
@@ -168,7 +170,7 @@ export default function Ordneransicht({
       const ort = await ordnerWaehlen();
       if (ort !== null) await astAufnehmen(ort, null);
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 
@@ -181,7 +183,7 @@ export default function Ordneransicht({
       await liste("", true);
       geaendertMelden();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     }
   };
 
@@ -189,7 +191,7 @@ export default function Ordneransicht({
     astLoesen(ast)
       .then(() => liste("", true))
       .then(() => setGewaehlt((g) => (g === ast ? null : g)))
-      .catch((e) => setFehler(String(e)));
+      .catch((e) => setFehler(fehlertext(e)));
 
   /** Aus der Prüfung in einen Unterordner eintauchen: zeigen, wählen, prüfen. */
   const eintauchen = async (pfad: string) => {
@@ -208,7 +210,7 @@ export default function Ordneransicht({
       setOffenesEinlesen(true);
       geaendertMelden();
     } catch (e) {
-      setFehler(String(e));
+      setFehler(fehlertext(e));
     } finally {
       setSpeichert(false);
     }
