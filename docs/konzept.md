@@ -459,9 +459,9 @@ Aufbau und Bedienung wie Bilderwerk:
 | Schlüssel des Registers | lokaler Schlüsselbund, unter macOS über `security-framework` ohne iCloud. Windows und Linux offen | entschieden, im Einsatz seit v0.1.0 |
 | Vertrag zur Oberfläche | `src/bindungen.ts` aus Rust erzeugt mit tauri-specta (`=2.0.0-rc.29`, specta `=2.0.0-rc.28`, specta-typescript `=0.0.15`, Vorabversionen fest). Ein Test ist rot, wenn die Datei veraltet ist. Fehler als `{ code, meldung }`, der Code ist die Variante von `Fehler`, Meldungen deutsch | entschieden, seit v0.1.7 |
 | Fehler der Leser | `Lesefehler` mit Art (Unlesbar, Verschluesselt, NichtUnterstuetzt, ZuGross, Abgebrochen). Rückfall und Abbruch entscheiden nach der Art, nie nach dem Text | entschieden, seit v0.1.7 |
-| Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest, braucht Node 22.12 oder neuer), bisher nur reine Funktionen. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
+| Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest), bisher nur reine Funktionen. Werkzeugkette fest seit v0.2.0: Rust 1.99.1 (`rust-toolchain.toml`), Node 26 (`engines`), cargo-llvm-cov 0.9.1, cargo-about 0.9.3. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
 | Dateibaum | `read_dir` und Metadaten auf 8 Fäden aus einer gemeinsamen Schlange, Auswertung in einem Faden, Ergebnis nach Pfad sortiert | entschieden, seit v0.1.8 (gemessen, Abschnitt 13) |
-| Lizenzhinweise | `lizenzen/drittanbieter.html`, erzeugt mit cargo-about und `scripts/lizenzen.mjs` (Rust-Crates, npm-Pakete, PDFium, Tesseract, Leptonica, tessdata, SQLCipher, DejaVu), versioniert und als Ressource im Paket. Erlaubte Lizenzen in `lizenzen/about.toml`, eine neue bricht das Erzeugen ab | entschieden, seit v0.1.9 |
+| Lizenzhinweise | `lizenzen/drittanbieter.html`, erzeugt mit cargo-about und `scripts/lizenzen.mjs` (Rust-Crates, npm-Pakete, PDFium, Tesseract, Leptonica, tessdata, SQLCipher, onlineonly, DejaVu), versioniert und als Ressource im Paket. Erlaubte Lizenzen in `lizenzen/about.toml`, eine neue bricht das Erzeugen ab | entschieden, seit v0.1.9 |
 | Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium, Sprachdaten und `onlineonly` (neben dem Programm, seit v0.2.0) nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
@@ -615,6 +615,8 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
+**Stand nach v0.2.0 (30.11.2026):** Die Entwicklung ruht. Kim nutzt Registerwerk als installierte App produktiv und entscheidet danach, ob und womit es weitergeht. Grundlage dafür sind die offenen Punkte in Abschnitt 15.
+
 ## 15. Offene Punkte
 
 | Punkt | Wann |
@@ -623,14 +625,25 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Bau von Tesseract und Leptonica unter Windows | vor dem ersten Windows-Paket |
 | Anzeige von AVIF unter Windows und Linux. macOS ist geprüft | Stufe 2 |
 | Bau von libaom unter Windows | vor dem ersten Windows-Paket |
-| Ohne „zuletzt gesehen“ je Datei: Unterscheidung „anderes Gerät“ gegenüber „gelöscht“ auf dem Mac mini prüfen | mit dem zweiten Gerät |
+| Mac mini einrichten: installierte App, Register-Ordner wählen, Schlüssel eingeben, Orte der Äste zuweisen. Erster Start auf einem Mac ohne Projektordner und ohne Xcode-Werkzeuge. Ohne „zuletzt gesehen“ je Datei: Unterscheidung „anderes Gerät“ gegenüber „gelöscht“ prüfen | mit dem zweiten Gerät |
 | Neues Gerät: Orte der Äste fehlen noch. Der Reiter „Ordner“ zeigt dann einen roten Fehler statt nur „Ort zuweisen“ | mit dem zweiten Gerät |
 | Intel-Macs (Universal-Paket) | bei Bedarf |
 | Laden bei Anbietern über den File Provider (Google Drive, OneDrive): löst Lesen den Download aus? | vor der Aufnahme solcher Äste |
-| Link zum Download auf der Webseite (der Hinweis „nur klassische Dropbox vollständig unterstützt“ steht dort seit November 2026) | mit dem Release v0.2.0 |
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
-| Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
+| Tests ganzer Komponenten der Oberfläche mit simuliertem Browser (jsdom, Testing Library) | v0.2.x |
+| React 19, Vite 8, TypeScript 7 (Review A1) | v0.2.x |
+| `Register` aufteilen (Review A4), SQL-Einstiege für Werkzeuge hinter ein Merkmal (Review S9-a7a96852) | v0.2.x |
+| Alte Schrittansicht unter „Einzelheiten“ entfernen, damit auch die Kopien des Probelaufs (Review A2, S7-2f0292b7) | v0.2.x |
+| CI mit Release-Job (Bau, Signieren, Notarisieren auf GitHub), Protokollierung (Review A7) | v0.2.x |
+| Tabellen der Formate in der Oberfläche aus dem Vertrag erzeugen statt doppelt pflegen (Review A6-2ef281e8) | bei Gelegenheit |
+| Dateiköpfe für Dateien ohne Kopf, Kommentare für Funktionen (Review M6, M15, M16) | bei Gelegenheit, in der Version, die die Datei anfasst |
+| „Nur online“ zurückstellen mit der Beigabe `onlineonly` und „Diesmal behalten“ in der Anwendung beobachten, sobald neue Daten anstehen | im Betrieb |
+| Schlüsselwechsel des Registers (Review S6) | später |
+| `datei.textebene_fehler`: Knopf für einen erneuten Versuch | später |
+| tauri-specta und specta auf eine stabile 2.0, sobald es sie gibt | später |
+| Erkennen verschobener und umbenannter Dateien per Inhalts-Hash | Stufe 4 |
+| Erkennen von Konfliktkopien des Registers in der Cloud | Stufe 4, mit der Sperre |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
 | Antwortzeiten der Suche im ganzen Archiv | Stufe 6 |
@@ -761,6 +774,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | `textebene.log` | entfällt (v0.1.10) | doppelt: Register, PDF und Versionsverlauf der Cloud zeigen dasselbe (Kim) |
 | `regeln.toml` | bleibt unverschlüsselt (v0.1.10) | nur Ordnernamen, die ohnehin lesbar sind. Ginge sonst mit dem Schlüssel verloren (Kim) |
 | Versionsplan | v0.1.x bis zum ersten fertigen Stand, das erste Paket heißt v0.2.0 (Meilenstein). Spätere Erweiterungen ab v0.2.1 (v0.1.7, v0.2.0) | Kim |
+| Programmpaket | DMG für Apple Silicon ab macOS 11, signiert mit Developer ID, Hardened Runtime ohne Entitlements, notarisiert, auf GitHub unter Releases (v0.2.0) | erste Verteilung ohne Projektordner und ohne Warnung von Gatekeeper (Kim) |
 
 ## 17. Verworfene Alternativen
 
@@ -821,9 +835,10 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 - `pdfium_holen.sh`: lädt die PDFium-Bibliothek samt Lizenztexten nach `bibliotheken/pdfium/`. Einmal je Gerät auszuführen. Seit v0.1.4 mit Prüfung der SHA-256-Prüfsumme, die Bibliothek wird ersetzt statt überschrieben (sonst beendet macOS jeden Prozess, der sie lädt)
 - `tesseract_holen.sh`: lädt Quelltext von Tesseract und Leptonica sowie die Sprachdaten `standard` nach `bibliotheken/tesseract/`. Einmal je Gerät auszuführen. Seit v0.1.5 mit fester SHA-256-Prüfsumme je Datei und Sprachdaten von einem festen Commit, bei Abweichung bricht es ab, bevor es etwas ablegt. Mit `--best` zusätzlich `tessdata_best` für Vergleiche. Der Quelltext muss liegen bleiben, cargo braucht ihn für jeden neuen Bau
 - `pdf_pruefen`: liest PDFs mit dem Kern, ohne das Register anzufassen. Mit `--suche` baut es den Suchindex in einer Kopie des Registers unter `target/suche_messung/` auf und misst Größe und Antwortzeiten, mit `--anfrage "…"` sucht es in dieser Kopie. Für Prüfungen nach einem PDFium-Update, auf einem neuen Gerät oder bei einzelnen Problemdateien. Mit `--vorschau N` ein Tempotest der Vorschauen, mit `--render N` unkomprimierte Seiten als Vorlage für Encoder-Vergleiche, mit `--ocr N` eine Messung der OCR mit den vorhandenen Sätzen der Sprachdaten, mit `--textebene N` eine Probe der Textebene an Kopien, mit `--aufteilen <Ordner>` eine Probe des Aufteilens der Scheiben an einer Kopie des Registers unter `target/aufteilen_probe/` samt Vergleich jeder Vorschau (v0.0.8). `--suche` und `--aufteilen` arbeiten seit v0.1.0 nur mit einem unverschlüsselten Register. Mit `--dateibaum` (v0.1.8) misst es die Prüfung des Dateibaums nach Teilen und Fäden, ohne das Register anzufassen, mit `config.local.toml` im Arbeitsverzeichnis. Die Ausgaben enthalten Dokumentinhalte und landen in `target/`
-- `lizenzen_erzeugen.sh` (v0.1.9): erzeugt `lizenzen/drittanbieter.html` mit cargo-about und `scripts/lizenzen.mjs`. Nach jeder Änderung an `Cargo.lock` oder `package-lock.json` und nach neuem PDFium oder Tesseract auszuführen
+- `lizenzen_erzeugen.sh` (v0.1.9): erzeugt `lizenzen/drittanbieter.html` mit cargo-about und `scripts/lizenzen.mjs`. Nach jeder Änderung an `Cargo.lock` oder `package-lock.json` und nach neuem PDFium, Tesseract oder onlineonly auszuführen
 - `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Seit v0.1.7 mit eigenen Zeilen für die Tests der Hülle (ohne Messung) und der Oberfläche (Vitest, mit Abdeckung unter derselben Grenze). Ausgaben in `target/pruefen/`
 - `testpdf_erzeugen.py` (v0.1.2): erzeugt die Test-PDF unter `crates/registerwerk-core/tests/daten/`
 - `onlineonly_holen.sh` (v0.2.0): baut das Werkzeug `onlineonly` (fremd, MIT) in fester Version aus dem Quelltext nach `bibliotheken/onlineonly/`. Es stellt Dateien der klassischen Dropbox auf "nur online", Registerwerk ruft es im Delta-Lauf auf. Im Paket liegt es als Sidecar neben dem Programm
+- `paket_bauen.sh` (v0.2.0): baut die App, signiert sie mit „Developer ID Application“ und Hardened Runtime (PDFium und onlineonly zuerst), erstellt die DMG, notarisiert sie bei Apple, heftet das Ticket an und prüft mit `spctl`. Identität und Zugangsdaten nur aus dem Schlüsselbund. Ergebnis mit Prüfsumme in `target/paket/`. `--ohne-notar` für eine Probe
 
 Die Skripte liegen im Repo unter `tools/`. Die Ausgaben der beiden Analyse-Skripte enthalten Dokumentinhalte und Dateinamen und gehören nicht ins Repo.
