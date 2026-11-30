@@ -9,12 +9,13 @@
 #
 # Die Seite ist versioniert, damit ein frischer Klon ohne cargo-about baut.
 # Neu erzeugen nach jeder Änderung an Cargo.lock oder package-lock.json und
-# nach neuem PDFium oder Tesseract.
+# nach neuem PDFium, Tesseract oder onlineonly.
 #
 # Voraussetzungen, einmal je Gerät:
-#     cargo install cargo-about --locked --features cli
+#     cargo install cargo-about --version 0.9.3 --locked --features cli
 #     bash tools/pdfium_holen.sh
 #     bash tools/tesseract_holen.sh
+#     bash tools/onlineonly_holen.sh
 #     npm ci
 #
 # Aufruf im Projektordner:
@@ -30,7 +31,7 @@ cd "$(dirname "$0")/.." || exit 1
 ARBEIT="target/lizenzen"
 mkdir -p "$ARBEIT"
 
-for d in bibliotheken/pdfium/licenses bibliotheken/tesseract node_modules; do
+for d in bibliotheken/pdfium/licenses bibliotheken/tesseract bibliotheken/onlineonly/LICENSE node_modules; do
     if [ ! -e "$d" ]; then
         echo "Fehlt: $d (siehe Voraussetzungen oben in diesem Skript)" >&2
         exit 1

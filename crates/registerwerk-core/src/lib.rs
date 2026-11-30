@@ -290,6 +290,7 @@ pub fn verarbeiten(
     register: &mut Register,
     pdfium_ordner: &Path,
     tessdata: &Path,
+    onlineonly: Result<&Path, &str>,
     ausgeschlossen: &[String],
     ohne_online: bool,
     entfernen: bool,
@@ -379,7 +380,7 @@ pub fn verarbeiten(
         melden(&beginnt(S::Auslagern));
         let m = als_meldung(S::Auslagern);
         let liste = ablauf::auszulagern(konfig, register)?;
-        e.auslagern = ablauf::auslagern(konfig, register, &liste, |f| melden(&m(f)), abbrechen)?;
+        e.auslagern = ablauf::auslagern(onlineonly, konfig, register, &liste, |f| melden(&m(f)), abbrechen)?;
         Ok(())
     })();
     // Die Auswahl gilt nur für diesen Lauf, auch nach einem Fehler
@@ -579,6 +580,7 @@ mod tests {
             register,
             &pdfium_ordner(),
             &tessdata(),
+            Err("onlineonly fehlt im Test"),
             &[],
             false,
             true,

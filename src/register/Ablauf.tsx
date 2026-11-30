@@ -994,8 +994,7 @@ function ErgebnisZeile({ e }: { e: AblaufErgebnis }) {
       )}
       {e.auslagern.werkzeug_fehlt && (
         <p className="achtung">
-          {alsZahl(e.auslagern.nicht_anzahl)} geladene Dateien bleiben lokal. Zum Zurückstellen auf „nur online“
-          das Werkzeug onlineonly installieren: <code>brew install zamua/tap/onlineonly</code>
+          {alsZahl(e.auslagern.nicht_anzahl)} geladene Dateien bleiben lokal, das Werkzeug onlineonly fehlt.
         </p>
       )}
       {e.auslagern.meldung && <p className="achtung">{e.auslagern.meldung}</p>}

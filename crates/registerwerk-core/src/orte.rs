@@ -1,5 +1,6 @@
-//! Orte, an denen die Anwendung ihre Konfiguration, PDFium, die Sprachdaten
-//! und die Kopien des Probelaufs sucht (v0.1.6).
+//! Orte, an denen die Anwendung ihre Konfiguration, PDFium, die Sprachdaten,
+//! das Werkzeug `onlineonly` und die Kopien des Probelaufs sucht (v0.1.6,
+//! `onlineonly` seit v0.2.0).
 //!
 //! Ein gebautes Programm ([`Betrieb::Programm`]) kennt den Projektordner
 //! nicht. Es sucht nur in seinem Paket (Ressourcen) und in seinen eigenen
@@ -19,6 +20,9 @@ pub const VAR_KONFIG: &str = "REGISTERWERK_CONFIG";
 pub const VAR_PDFIUM: &str = "REGISTERWERK_PDFIUM";
 /// Umgebungsvariable für den Ordner der Sprachdaten (nur Entwicklung).
 pub const VAR_TESSDATA: &str = "REGISTERWERK_TESSDATA";
+
+/// Dateiname des Werkzeugs `onlineonly` neben dem Programm (v0.2.0).
+pub const ONLINEONLY: &str = "onlineonly";
 
 /// Unterordner für die Kopien des Probelaufs der Textebene.
 const PROBELAUF: &str = "textebene_probelauf";
@@ -111,6 +115,26 @@ pub fn probelauf(betrieb: &Betrieb, daten_ordner: &Path) -> PathBuf {
         .unwrap_or_else(|| daten_ordner.join(PROBELAUF))
 }
 
+/// Das Werkzeug `onlineonly` (v0.2.0): nur neben dem Programm. Es kommt als
+/// Sidecar ins Paket (`bundle.externalBin`), im macOS-Paket nach
+/// `Contents/MacOS`. Auch in der Entwicklung legt der Bau es neben das
+/// Programm (`tauri-build` aus `bibliotheken/onlineonly`, siehe
+/// `tools/onlineonly_holen.sh`). Homebrew, `PATH` und andere installierte
+/// Fassungen gelten nicht mehr, so läuft immer die geprüfte Version.
+pub fn onlineonly(programm: Option<&Path>) -> Option<PathBuf> {
+    programm.and_then(Path::parent).map(|o| o.join(ONLINEONLY)).filter(|p| p.is_file())
+}
+
+/// Hinweis, wenn `onlineonly` fehlt.
+pub fn onlineonly_fehlt(betrieb: &Betrieb) -> String {
+    match betrieb {
+        Betrieb::Entwicklung { .. } => {
+            "onlineonly nicht gefunden. Bitte im Projektordner ausführen: bash tools/onlineonly_holen.sh, dann neu starten.".into()
+        }
+        Betrieb::Programm => "onlineonly fehlt im Programmpaket. Bitte Registerwerk neu installieren.".into(),
+    }
+}
+
 /// Hinweis, wenn PDFium fehlt: in der Entwicklung der Befehl, im Programm das Paket.
 pub fn pdfium_fehlt(betrieb: &Betrieb) -> String {
     match betrieb {
@@ -192,6 +216,26 @@ mod tests {
         assert_eq!(probelauf(&betrieb, &leer), leer.join(PROBELAUF));
         assert!(pdfium_fehlt(&betrieb).contains("Programmpaket"));
         assert!(tessdata_fehlt(&betrieb).contains("Programmpaket"));
+        assert!(onlineonly_fehlt(&betrieb).contains("Programmpaket"));
+    }
+
+    /// `onlineonly` nur neben dem Programm, nie aus dem Projektordner (v0.2.0).
+    #[test]
+    fn onlineonly_nur_neben_dem_programm() {
+        let tmp = tempfile::tempdir().unwrap();
+        let macos = tmp.path().join("Registerwerk.app/Contents/MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        let programm = macos.join("registerwerk");
+        assert_eq!(onlineonly(Some(&programm)), None);
+        assert_eq!(onlineonly(None), None);
+        std::fs::write(macos.join(ONLINEONLY), "").unwrap();
+        assert_eq!(onlineonly(Some(&programm)), Some(macos.join(ONLINEONLY)));
+        // Ein Ordner gleichen Namens ist kein Werkzeug
+        let anderer = tmp.path().join("anders");
+        std::fs::create_dir_all(anderer.join(ONLINEONLY)).unwrap();
+        assert_eq!(onlineonly(Some(&anderer.join("registerwerk"))), None);
+        let entwicklung = Betrieb::Entwicklung { start: vec![] };
+        assert!(onlineonly_fehlt(&entwicklung).contains("tools/onlineonly_holen.sh"));
     }
 
     /// Das gebaute Programm nimmt Paket und Benutzerprofil.

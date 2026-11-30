@@ -1,5 +1,6 @@
 //! Konfiguration dieses Geräts und Orte zur Laufzeit (über
 //! `registerwerk_core::orte`): Konfigurationsdatei, PDFium, Sprachdaten,
+//! `onlineonly`,
 //! Register-Ordner, Schlüssel aus dem Schlüsselbund.
 
 use std::path::PathBuf;
@@ -107,6 +108,13 @@ pub(crate) fn tessdata_ordner(app: &AppHandle) -> Option<PathBuf> {
 /// Wie `tessdata_ordner`, fehlen die Sprachdaten, mit Hinweis für die Oberfläche.
 pub(crate) fn tessdata_noetig(app: &AppHandle) -> Antwort<PathBuf> {
     tessdata_ordner(app).ok_or_else(|| orte::tessdata_fehlt(&betrieb()).into())
+}
+
+/// Das Werkzeug `onlineonly` neben dem Programm (`orte::onlineonly`, v0.2.0),
+/// fehlt es, der Hinweis für die Oberfläche.
+pub(crate) fn onlineonly() -> Result<PathBuf, String> {
+    let programm = std::env::current_exe().ok();
+    orte::onlineonly(programm.as_deref()).ok_or_else(|| orte::onlineonly_fehlt(&betrieb()))
 }
 
 pub(crate) fn register_ordner(app: &AppHandle, konfig: &Konfiguration) -> Antwort<PathBuf> {

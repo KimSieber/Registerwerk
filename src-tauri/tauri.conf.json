@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Registerwerk",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "identifier": "de.sieber-bw.registerwerk",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -28,6 +28,9 @@
     "active": true,
     "copyright": "© 2026 Kim Sieber",
     "targets": "all",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -35,6 +38,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "externalBin": ["../bibliotheken/onlineonly/onlineonly"],
     "resources": {
       "../bibliotheken/pdfium/lib/*": "pdfium/",
       "../bibliotheken/pdfium/LICENSE": "pdfium/LICENSE",
@@ -43,6 +47,7 @@
       "../bibliotheken/tesseract/LICENSE-tessdata": "tessdata/LICENSE-tessdata",
       "../bibliotheken/tesseract/LICENSE-tesseract": "lizenzen/LICENSE-tesseract",
       "../bibliotheken/tesseract/LICENSE-leptonica": "lizenzen/LICENSE-leptonica",
+      "../bibliotheken/onlineonly/LICENSE": "lizenzen/LICENSE-onlineonly",
       "../crates/registerwerk-core/schrift/LICENSE-DejaVu.txt": "lizenzen/LICENSE-DejaVu.txt",
       "../lizenzen/drittanbieter.html": "lizenzen/drittanbieter.html"
     }

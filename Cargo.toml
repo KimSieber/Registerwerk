@@ -3,8 +3,10 @@ resolver = "2"
 members = ["crates/registerwerk-core", "crates/registerwerk-macos", "crates/registerwerk-ocr", "src-tauri", "tools/pdf_pruefen"]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.2.0"
 edition = "2021"
+# Gleiche Version wie in rust-toolchain.toml (v0.2.0)
+rust-version = "1.99.1"
 authors = ["Kim Sieber"]
 license = "MIT"
 

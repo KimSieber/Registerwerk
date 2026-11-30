@@ -1,0 +1,10 @@
+# rust-toolchain.toml - feste Rust-Version für Registerwerk (v0.2.0)
+#
+# rustup wählt im Projektordner genau diese Version und lädt sie bei Bedarf
+# nach. Ein Update ist ein bewusster Schritt: Version hier ändern, bauen,
+# `npm run pruefen` grün, dann committen. `rust-version` in Cargo.toml folgt.
+# llvm-tools braucht die Abdeckung (cargo llvm-cov).
+
+[toolchain]
+channel = "1.99.1"
+components = ["llvm-tools-preview"]

@@ -3,6 +3,7 @@ name = "registerwerk-macos"
 description = "Helfer für macOS: Dateien aus der Cloud anfordern (Dateikoordination). Unter anderen Systemen leer."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 publish = false

@@ -9,7 +9,7 @@ dessen Originale nur noch in der Cloud liegen. Es hält Volltext und lesbare
 Vorschauen aller Seiten lokal vor, sodass die Suche ohne Download der Originale
 funktioniert.
 
-**Stand:** v0.1.10 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
+**Stand:** v0.2.0 (November 2026), im produktiven Einsatz, das Register ist verschlüsselt. Registerwerk öffnet
 mit der Suche und prüft im Hintergrund, was neu, geändert oder noch offen ist.
 Steht etwas an, führt ein Knopf zum Ordnerbaum mit Dateilisten. Lesen und Suchen
 ändern das Register nicht, so gleicht die Dropbox nur echte Änderungen ab. Ein
@@ -24,6 +24,21 @@ jedes Bildes und jeder Textdatei eingelesen. Seiten ohne Text und Bilder werden
 per OCR erkannt, in Scans kommt der erkannte Text als unsichtbare Textebene in
 die PDF. Die Suche ist fehlertolerant, kennt genaue Ausdrücke in Anführungszeichen
 und die Suche nur im Dateinamen, mit Filtern nach Ordner, Datum und Dateityp. Mehrere Geräte können nacheinander auf demselben Register arbeiten.
+
+## Installation
+
+Registerwerk gibt es als signierte und von Apple notarisierte DMG unter
+[Releases](https://github.com/KimSieber/Registerwerk/releases).
+
+- **Voraussetzung:** Mac mit Apple Silicon (M1 oder neuer), macOS 11 oder neuer.
+  Intel-Macs werden nicht unterstützt.
+- **Installieren:** DMG öffnen, Registerwerk auf „Programme“ ziehen.
+- **Erster Start:** Ordner für das Register wählen (neu oder ein vorhandenes,
+  etwa in der Dropbox), dann die Ordner, die ins Register sollen.
+- **Cloud:** Laden aus der Cloud und Zurückstellen auf „nur online“ gibt es nur
+  für die klassische Dropbox unter `~/Dropbox` (siehe unten).
+- **Prüfsumme:** Zu jeder DMG liegt eine Datei `.sha256` bei
+  (`shasum -a 256 -c Registerwerk_0.2.0_aarch64.dmg.sha256`).
 
 ## Warum
 
@@ -103,9 +118,10 @@ selbst und stellt sie danach wieder auf „nur online“.
 Bei den anderen Anbietern erkennt Registerwerk „nur online“-Dateien und lädt sie
 nicht ungefragt. Sie lassen sich im Finder offline stellen und dann einlesen.
 
-Für das Zurückstellen auf „nur online“ wird das Werkzeug `onlineonly` (MIT,
-inoffiziell) gebraucht: `brew install zamua/tap/onlineonly`. Fehlt es, bleiben
-die geladenen Dateien lokal.
+Für das Zurückstellen auf „nur online“ nutzt Registerwerk das Werkzeug
+`onlineonly` (MIT, inoffiziell). Es liegt dem Programm bei, eine eigene
+Installation ist nicht nötig. In der Entwicklung baut es
+`tools/onlineonly_holen.sh` aus dem Quelltext einer festen Version.
 
 ## Technik
 
@@ -147,7 +163,8 @@ in der Entwicklungsdokumentation unter `docs/`:
 [v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md),
 [v0.1.8](docs/v0.1.8%20Entwicklungsdokumentation.md),
 [v0.1.9](docs/v0.1.9%20Entwicklungsdokumentation.md),
-[v0.1.10](docs/v0.1.10%20Entwicklungsdokumentation.md).
+[v0.1.10](docs/v0.1.10%20Entwicklungsdokumentation.md),
+[v0.2.0](docs/v0.2.0%20Entwicklungsdokumentation.md).
 
 ## Aufbau des Repos
 
@@ -185,7 +202,7 @@ lässt sich der Kern später für eine Web-Oberfläche wiederverwenden.
 
 ## Entwicklung
 
-Voraussetzungen: Rust (über rustup), Node.js 22.12 oder neuer, CMake und unter macOS die Xcode
+Voraussetzungen: Rust über rustup (die Version legt `rust-toolchain.toml` fest, rustup lädt sie selbst), Node.js 26 ab 26.13 mit npm 12 (`engines` in `package.json`, `npm` bricht sonst ab), CMake und unter macOS die Xcode
 Command Line Tools. CMake braucht der erste Bau, weil libaom (AV1-Encoder für die
 Vorschauen) sowie Tesseract und Leptonica (OCR) aus dem Quelltext übersetzt werden. Unter macOS: `brew install cmake`.
 Auf Intel-Rechnern und unter Windows wird zusätzlich NASM gebraucht.
@@ -194,6 +211,7 @@ Auf Intel-Rechnern und unter Windows wird zusätzlich NASM gebraucht.
 bash tools/dropbox_ausschluss.sh     # einmal je Gerät, siehe unten
 bash tools/pdfium_holen.sh           # einmal je Gerät: PDFium laden
 bash tools/tesseract_holen.sh        # einmal je Gerät: Quelltext und Sprachdaten von Tesseract
+bash tools/onlineonly_holen.sh       # einmal je Gerät: onlineonly bauen (macOS, Beigabe im Paket)
 cp config.beispiel.toml config.local.toml   # wahlweise, die Anwendung legt sie sonst selbst an
 npm ci
 npm run tauri dev                    # Anwendung im Entwicklungsmodus
@@ -203,7 +221,8 @@ npm test -- -p registerwerk-core ablauf   # nur ein Paket, nur Tests mit „abla
 npm run pruefen                      # Build und Tests mit Abdeckung (cargo llvm-cov, Vitest), Zusammenfassung
 npx vitest                           # nur die Tests der Oberfläche, beobachtet Änderungen
 bash tools/lizenzen_erzeugen.sh      # Lizenzhinweise neu erzeugen, nach Änderungen an den Abhängigkeiten
-npm run tauri build                  # fertige Anwendung bauen
+npm run tauri build                  # fertige Anwendung bauen (unsigniert)
+bash tools/paket_bauen.sh            # Paket für macOS: signiert, notarisiert, DMG in target/paket
 cargo run --release -p pdf_pruefen -- --still <Ordner>       # PDFs prüfen
 cargo run --release -p pdf_pruefen -- --vorschau 150 <Ordner> # Tempotest Vorschauen
 cargo run --release -p pdf_pruefen -- --ocr 100 <Ordner>     # Messung der OCR
@@ -232,8 +251,8 @@ kommen beim Bauen samt Lizenzen aus `bibliotheken/` ins Paket
 (`bundle.resources` in `src-tauri/tauri.conf.json`).
 
 `npm test` und `npm run pruefen` sichern die volle Ausgabe in `target/pruefen/`.
-Die Abdeckung braucht einmal je Gerät `rustup component add llvm-tools-preview`
-und `cargo install cargo-llvm-cov`. Seit v0.1.2 gilt eine Grenze: Jede Datei braucht
+Die Abdeckung braucht einmal je Gerät `cargo install cargo-llvm-cov --version 0.9.1 --locked`
+(`llvm-tools` bringt `rust-toolchain.toml` mit). Seit v0.1.2 gilt eine Grenze: Jede Datei braucht
 mindestens 90 % der Zeilen und 90 % der Funktionen, sonst ist `npm run pruefen` rot.
 Sie gilt seit v0.1.7 auch für die Dateien der Oberfläche, die Vitest misst.
 Ausnahmen nur mit Grund in `scripts/abdeckung-ausnahmen.json`. Mit Filter oder
@@ -307,8 +326,8 @@ Programm bei und öffnet sich aus dem Dialog „Über Registerwerk“ (Klick auf
 Logo links oben, unter macOS auch im Programm-Menü).
 
 `tools/lizenzen_erzeugen.sh` erzeugt sie neu: nach jeder Änderung an
-`Cargo.lock` oder `package-lock.json` und nach neuem PDFium oder Tesseract.
-Einmal je Gerät dafür `cargo install cargo-about --locked --features cli`.
+`Cargo.lock` oder `package-lock.json` und nach neuem PDFium, Tesseract oder onlineonly.
+Einmal je Gerät dafür `cargo install cargo-about --version 0.9.3 --locked --features cli`.
 Bringt eine neue Abhängigkeit eine Lizenz mit, die nicht in
 `lizenzen/about.toml` steht, bricht das Skript ab. Die Lizenz ist dann bewusst
 zu prüfen.

@@ -310,7 +310,7 @@ export type AuslagernErgebnis = {
 	/**  Dateien, die nicht zurückgestellt wurden, höchstens 50. */
 	nicht: string[],
 	nicht_anzahl: number,
-	/**  `onlineonly` ist nicht installiert, nichts wurde zurückgestellt. */
+	/**  `onlineonly` fehlt, nichts wurde zurückgestellt. Der Hinweis steht in `meldung`. */
 	werkzeug_fehlt: boolean,
 	/**  Meldung bei einem grundsätzlichen Fehler, etwa Dropbox nicht erreichbar. */
 	meldung: string | null,

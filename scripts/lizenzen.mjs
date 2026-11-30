@@ -5,8 +5,8 @@
 //   1. Rust-Crates: Ausgabe von `cargo about generate --format json`,
 //      gleiche Lizenztexte schon zusammengefasst
 //   2. npm-Pakete, die im Programm landen (ohne devDependencies)
-//   3. Bibliotheken und Schriften außerhalb von Cargo und npm: PDFium,
-//      Tesseract, Leptonica, Sprachdaten, DejaVu Sans Mono
+//   3. Bibliotheken, Werkzeuge und Schriften außerhalb von Cargo und npm:
+//      PDFium, Tesseract, Leptonica, Sprachdaten, onlineonly, DejaVu Sans Mono
 //   4. SQLCipher: steckt im Programm, ist bei libsqlite3-sys aber nur als
 //      Bau-Abhängigkeit (sqlcipher-src) eingetragen und fehlt deshalb bei
 //      cargo about. Den Ordner der Crate sucht tools/lizenzen_erzeugen.sh.
@@ -147,6 +147,7 @@ function weitere(projekt, sqlcipher) {
       pakete: ["LibTomCrypt (in sqlcipher-src)"],
       text: readFileSync(join(sqlcipher, "sqlcipher/LICENSE-libtomcrypt"), "utf8"),
     },
+    { lizenz: "MIT", name: "onlineonly", pakete: ["onlineonly 0.1.3 (Zurückstellen auf „nur online“ in der Dropbox, beigelegtes Werkzeug)"], text: lesen("bibliotheken/onlineonly/LICENSE") },
     { lizenz: "Bitstream-Vera", name: "DejaVu Sans Mono", pakete: ["DejaVuSansMono.ttf (Vorschau von Textdateien)"], text: lesen("crates/registerwerk-core/schrift/LICENSE-DejaVu.txt") },
   ];
   return zusammenfassen(eintraege);

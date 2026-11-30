@@ -487,7 +487,7 @@ pub struct AuslagernErgebnis {
     /// Dateien, die nicht zurückgestellt wurden, höchstens 50.
     pub nicht: Vec<String>,
     pub nicht_anzahl: u64,
-    /// `onlineonly` ist nicht installiert, nichts wurde zurückgestellt.
+    /// `onlineonly` fehlt, nichts wurde zurückgestellt. Der Hinweis steht in `meldung`.
     pub werkzeug_fehlt: bool,
     /// Meldung bei einem grundsätzlichen Fehler, etwa Dropbox nicht erreichbar.
     pub meldung: Option<String>,
@@ -497,21 +497,6 @@ pub struct AuslagernErgebnis {
 const AUSLAGERN_JE_AUFRUF: usize = 50;
 /// So lange wartet `onlineonly` je Aufruf höchstens auf die Dropbox.
 const AUSLAGERN_WARTEN_S: u64 = 300;
-
-/// Sucht das Werkzeug `onlineonly` an den üblichen Orten (Homebrew, eigene
-/// Installation, `PATH`). Eine Anwendung aus dem Finder hat Homebrew nicht im
-/// `PATH`, deshalb die festen Orte zuerst.
-pub fn onlineonly() -> Option<std::path::PathBuf> {
-    let mut orte: Vec<std::path::PathBuf> =
-        vec!["/opt/homebrew/bin/onlineonly".into(), "/usr/local/bin/onlineonly".into()];
-    if let Some(home) = std::env::var_os("HOME") {
-        orte.push(std::path::Path::new(&home).join(".local/bin/onlineonly"));
-    }
-    if let Some(pfad) = std::env::var_os("PATH") {
-        orte.extend(std::env::split_paths(&pfad).map(|d| d.join("onlineonly")));
-    }
-    orte.into_iter().find(|o| o.is_file())
-}
 
 /// Liest die Ausgabe von `onlineonly online -w`: je Zeile Zustand und Pfad,
 /// etwa `online-only  /Users/…/Beleg.pdf`. Liefert die Pfade, die jetzt nur
@@ -548,21 +533,13 @@ pub fn auszulagern(konfig: &Konfiguration, register: &mut Register) -> Ergebnis<
 /// (v0.0.8) und löscht ihren Vermerk "angefordert" (v0.1.2). Nutzt das Werkzeug `onlineonly` (MIT,
 /// inoffiziell), das mit der Dropbox-App über die Schnittstelle ihres
 /// Finder-Menüs spricht. Nur für die klassische Dropbox unter `~/Dropbox`.
-/// Fehlt das Werkzeug, bleiben die Dateien lokal.
+///
+/// `werkzeug` ist der Ort von `onlineonly` ([`crate::orte::onlineonly`]) oder
+/// der Hinweis, wenn es fehlt. Dann bleiben die Dateien lokal und der Hinweis
+/// steht in [`AuslagernErgebnis::meldung`] (v0.2.0). Tests geben ein
+/// Ersatzskript vor (v0.1.2), damit die echte Dropbox unberührt bleibt.
 pub fn auslagern(
-    konfig: &Konfiguration,
-    register: &mut Register,
-    liste: &[(i64, String)],
-    fortschritt: impl FnMut(&Fortschritt),
-    abbrechen: &AtomicBool,
-) -> Ergebnis<AuslagernErgebnis> {
-    auslagern_mit(onlineonly(), konfig, register, liste, fortschritt, abbrechen)
-}
-
-/// Wie [`auslagern`], mit diesem Werkzeug. Tests geben ein Ersatzskript vor
-/// (v0.1.2), damit die echte Dropbox unberührt bleibt.
-fn auslagern_mit(
-    werkzeug: Option<std::path::PathBuf>,
+    werkzeug: Result<&std::path::Path, &str>,
     konfig: &Konfiguration,
     register: &mut Register,
     liste: &[(i64, String)],
@@ -573,10 +550,14 @@ fn auslagern_mit(
     if liste.is_empty() {
         return Ok(e);
     }
-    let Some(werkzeug) = werkzeug else {
-        e.werkzeug_fehlt = true;
-        e.nicht_anzahl = liste.len() as u64;
-        return Ok(e);
+    let werkzeug = match werkzeug {
+        Ok(w) => w,
+        Err(hinweis) => {
+            e.werkzeug_fehlt = true;
+            e.nicht_anzahl = liste.len() as u64;
+            e.meldung = Some(hinweis.to_string());
+            return Ok(e);
+        }
     };
     let gesamt = liste.len() as u64;
     let mut erledigt = 0u64;
@@ -586,7 +567,7 @@ fn auslagern_mit(
         }
         fortschritt(&Fortschritt { erledigt, gesamt, datei: teil[0].1.clone() });
         let orte: Vec<_> = teil.iter().map(|(_, p)| konfig.ort_oder_nichts(p)).collect();
-        let lauf = std::process::Command::new(&werkzeug)
+        let lauf = std::process::Command::new(werkzeug)
             .args(["online", "-w", "-t", &AUSLAGERN_WARTEN_S.to_string()])
             .args(&orte)
             .output();
@@ -1035,25 +1016,26 @@ mod tests {
         r.angefordert_eintragen(&ids, "Notebook").unwrap();
         let nein = AtomicBool::new(false);
 
-        // Ohne Werkzeug bleibt alles lokal
-        let e = auslagern_mit(None, &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
+        // Ohne Werkzeug bleibt alles lokal, mit Hinweis (v0.2.0)
+        let e = auslagern(Err("fehlt"), &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
         assert_eq!((e.werkzeug_fehlt, e.ausgelagert, e.nicht_anzahl), (true, 0, 2));
-        assert!(auslagern_mit(None, &konfig, &mut r, &[], |_| {}, &nein).unwrap() == AuslagernErgebnis::default());
+        assert_eq!(e.meldung.as_deref(), Some("fehlt"));
+        assert!(auslagern(Err("fehlt"), &konfig, &mut r, &[], |_| {}, &nein).unwrap() == AuslagernErgebnis::default());
 
         // Dropbox nicht erreichbar (Exit 69)
-        let e = auslagern_mit(Some(ersatzwerkzeug(tmp.path(), Some(69))), &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
+        let e = auslagern(Ok(ersatzwerkzeug(tmp.path(), Some(69)).as_path()), &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
         assert_eq!((e.ausgelagert, e.nicht_anzahl), (0, 2));
         assert!(e.meldung.unwrap().contains("nicht erreichbar"));
-        let e = auslagern_mit(Some(tmp.path().join("gibt es nicht")), &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
+        let e = auslagern(Ok(tmp.path().join("gibt es nicht").as_path()), &konfig, &mut r, &liste, |_| {}, &nein).unwrap();
         assert!(e.meldung.unwrap().contains("ließ sich nicht starten"));
 
         // Angehalten vor dem ersten Aufruf
-        let e = auslagern_mit(Some(ersatzwerkzeug(tmp.path(), None)), &konfig, &mut r, &liste, |_| {}, &AtomicBool::new(true)).unwrap();
+        let e = auslagern(Ok(ersatzwerkzeug(tmp.path(), None).as_path()), &konfig, &mut r, &liste, |_| {}, &AtomicBool::new(true)).unwrap();
         assert_eq!((e.ausgelagert, e.nicht_anzahl), (0, 2));
 
         // Erfolg: beide nur online, Vermerk weg
         let mut meldungen = 0;
-        let e = auslagern_mit(Some(ersatzwerkzeug(tmp.path(), None)), &konfig, &mut r, &liste, |_| meldungen += 1, &nein).unwrap();
+        let e = auslagern(Ok(ersatzwerkzeug(tmp.path(), None).as_path()), &konfig, &mut r, &liste, |_| meldungen += 1, &nein).unwrap();
         assert_eq!((e.ausgelagert, e.nicht_anzahl, e.meldung), (2, 0, None));
         assert_eq!(meldungen, 2);
         assert_eq!(zahl(&r, "SELECT count(*) FROM datei WHERE nur_online"), 2);

@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 30.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.10). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 30.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.2.0). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -160,8 +160,8 @@ Seit v0.0.8 stellt der Delta-Lauf die Dateien, die er selbst geladen hat, danach
 
 - Es arbeitet nur mit der klassischen Dropbox unter `~/Dropbox`.
 - Die Schnittstelle ist undokumentiert. Ein Update der Dropbox kann sie brechen. Dann bleiben die Dateien lokal, und die Anzeige meldet das.
-- Fehlt das Werkzeug, wird der Schritt übersprungen, und die Oberfläche nennt den Befehl zur Installation (`brew install zamua/tap/onlineonly`).
-- Beim ersten Programmpaket soll es mit Lizenztext als Beigabe ins Paket. **Annahme**
+- Seit v0.2.0 liegt es dem Programm bei: feste Version (0.1.3), aus dem Quelltext gebaut mit geprüfter Prüfsumme (`tools/onlineonly_holen.sh`), als Sidecar neben dem Programm, mit ihm signiert und notarisiert, Lizenztext im Paket. Registerwerk ruft nur diese Fassung auf, nie eine aus Homebrew oder dem `PATH` (Grundsatz 7).
+- Fehlt das Werkzeug trotzdem, wird der Schritt übersprungen, und die Oberfläche nennt den Grund.
 - Rückfallweg bleibt das Zurücksetzen von Hand.
 
 Das ist die einzige Stelle, an der Registerwerk mit einem Cloud-Anbieter spricht, und sie ist freiwillig. Grundsatz 4 gilt für Einlesen, Suchen und Anzeigen weiter.
@@ -452,7 +452,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | OCR | Tesseract 5.5.5 (seit v0.1.5, vorher 5.5.2), Sprachen Deutsch und Englisch, Sprachdaten `tessdata` auf festem Stand. Statisch aus dem Quelltext gebaut (mit Leptonica, über CMake), eigene schmale Anbindung an die C-Schnittstelle. Quelltext und Sprachdaten mit SHA-256-Prüfsumme geladen. Keine Installation auf dem Gerät | entschieden, im Einsatz seit v0.0.4 |
 | Vorschau | AVIF Q25, kurze Kante 1024 px. Kodiert mit libavif und libaom über `libavif-sys`, beim Bau aus dem Quelltext übersetzt (braucht CMake, unter x86 auch NASM) | entschieden, im Einsatz seit v0.0.3, Größenregel seit v0.0.6 |
 | Laden aus der Cloud | Dateikoordination von macOS (`NSFileCoordinator`) über `objc2-foundation`, eigenes Paket `registerwerk-macos` | entschieden, im Einsatz seit v0.0.8 |
-| Zurück auf "nur online" | Werkzeug `onlineonly` (MIT), wird aufgerufen, wenn installiert | entschieden, im Einsatz seit v0.0.8. Beigabe im Programmpaket offen |
+| Zurück auf "nur online" | Werkzeug `onlineonly` (MIT), feste Version, als Beigabe im Programmpaket | entschieden, im Einsatz seit v0.0.8, Beigabe seit v0.2.0 |
 | Platzhalter des File Providers | Kennzeichen `SF_DATALESS` in den Dateiflags | entschieden, seit v0.0.8 |
 | Platzhalter der Dropbox | erweitertes Attribut `com.dropbox.placeholder` (`getxattr` in `registerwerk-macos`) | entschieden, seit v0.0.9 |
 | Build-Ordner | `target/cargo` über `.cargo/config.toml`, damit `cargo clean` den von der Dropbox ausgenommenen Ordner `target` stehen lässt | entschieden, seit v0.0.8 |
@@ -462,7 +462,7 @@ Aufbau und Bedienung wie Bilderwerk:
 | Tests | Rust mit `cargo test`, Abdeckung mit cargo-llvm-cov. Oberfläche mit Vitest (5.1.2, fest, braucht Node 22.12 oder neuer), bisher nur reine Funktionen. `npm test` und `npm run pruefen` fassen alles zusammen, Grenze 90 % der Zeilen und Funktionen je Datei für Rust und Oberfläche | entschieden, Rust seit v0.0.1, Grenze seit v0.1.2, Oberfläche seit v0.1.7 |
 | Dateibaum | `read_dir` und Metadaten auf 8 Fäden aus einer gemeinsamen Schlange, Auswertung in einem Faden, Ergebnis nach Pfad sortiert | entschieden, seit v0.1.8 (gemessen, Abschnitt 13) |
 | Lizenzhinweise | `lizenzen/drittanbieter.html`, erzeugt mit cargo-about und `scripts/lizenzen.mjs` (Rust-Crates, npm-Pakete, PDFium, Tesseract, Leptonica, tessdata, SQLCipher, DejaVu), versioniert und als Ressource im Paket. Erlaubte Lizenzen in `lizenzen/about.toml`, eine neue bricht das Erzeugen ab | entschieden, seit v0.1.9 |
-| Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium und Sprachdaten nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
+| Orte zur Laufzeit | `orte.rs`: Das gebaute Programm nimmt Konfiguration, PDFium, Sprachdaten und `onlineonly` (neben dem Programm, seit v0.2.0) nur aus dem Paket und dem Benutzerprofil. Nur die Entwicklung (`tauri::is_dev()`) liest Umgebungsvariablen und sucht im Projektordner. Ein Programm in einem `.app`-Paket gilt immer als gebautes Programm. PDFium und Sprachdaten kommen samt Lizenzen als Ressourcen ins Paket (`bundle.resources`) | entschieden, seit v0.1.6 (Grundsatz 7) |
 
 Die Oberfläche muss AVIF auf allen Zielsystemen anzeigen. Die Bilder kommen über ein eigenes Protokoll (`vorschau://`) aus dem Register. Unter macOS geprüft in v0.0.3. Windows und Linux sind offen. Wo die eingebettete Browser-Komponente AVIF nicht kann, dekodiert der Rust-Teil das Bild und reicht es weiter.
 
@@ -611,6 +611,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.8 | Dateibaum auf 8 Fäden (4 statt 18 s), „Verarbeiten“ mit dem Durchlauf der Prüfung statt neuem Einlesen, Dauer der Prüfung nach Dateibaum und Register. Suche nach genauem Ausdruck in Anführungszeichen, „Suchen in“ mit nur Dateiname und genauem Dateinamen. Datenbank-Symbol scrollbar | Tempo, Suche |
 | v0.1.9 | MIT-Lizenz, Dialog „Über Registerwerk“ (auch im Programm-Menü von macOS), Lizenzhinweise der Fremdbibliotheken im Paket, Werkzeug zum Erzeugen | Vorbereitung erstes Paket |
 | v0.1.10 | `textebene.log` entfällt, Abdeckung von `registerwerk-ocr` auf 100 % der Funktionen, Vorschau für HTML gemessen und verworfen. Zweites Code-Review (CodeReview V2.1, Q 86,3, alle Gates bestanden) mit Prüfbericht. Behoben: Schemaprüfung durch SQLite selbst, keine relativen Pfade in der Konfiguration | Qualität, Sicherheit |
+| v0.2.0 | Erstes Programmpaket: feste Werkzeugkette (Rust 1.99.1, Node 26, cargo-about, cargo-llvm-cov), `onlineonly` als Beigabe (Sidecar, feste Version, aus dem Quelltext), signiert mit Developer ID und Hardened Runtime, notarisiert, DMG für Apple Silicon ab macOS 11 (`tools/paket_bauen.sh`). Kims Betrieb läuft auf der installierten App. Release auf GitHub | erstes Paket |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -620,14 +621,13 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 |---|---|
 | Inventur der Verzeichnisse außerhalb des aktuellen Archivs. Bestimmt die Endgröße, nicht den Bau | vor Stufe 6 |
 | Bau von Tesseract und Leptonica unter Windows | vor dem ersten Windows-Paket |
-| Programmpaket signieren und als App oder DMG auf GitHub bereitstellen. PDFium und Sprachdaten liegen seit v0.1.6 im Paket | mit dem ersten Paket |
 | Anzeige von AVIF unter Windows und Linux. macOS ist geprüft | Stufe 2 |
 | Bau von libaom unter Windows | vor dem ersten Windows-Paket |
-| `onlineonly` als Beigabe ins Programmpaket legen, mit Lizenztext und fester Version | mit dem ersten Paket |
-| Werkzeugkette festlegen: Version von Rust und Node (Review D4) | mit dem ersten Paket |
 | Ohne „zuletzt gesehen“ je Datei: Unterscheidung „anderes Gerät“ gegenüber „gelöscht“ auf dem Mac mini prüfen | mit dem zweiten Gerät |
+| Neues Gerät: Orte der Äste fehlen noch. Der Reiter „Ordner“ zeigt dann einen roten Fehler statt nur „Ort zuweisen“ | mit dem zweiten Gerät |
+| Intel-Macs (Universal-Paket) | bei Bedarf |
 | Laden bei Anbietern über den File Provider (Google Drive, OneDrive): löst Lesen den Download aus? | vor der Aufnahme solcher Äste |
-| Link zum Download auf der Webseite (der Hinweis „nur klassische Dropbox vollständig unterstützt“ steht dort seit November 2026) | mit dem ersten Paket |
+| Link zum Download auf der Webseite (der Hinweis „nur klassische Dropbox vollständig unterstützt“ steht dort seit November 2026) | mit dem Release v0.2.0 |
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
 | Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
@@ -760,7 +760,7 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Vorschau für HTML | bleibt die Textvorschau, kein Bild der ersten Bildschirmseite (v0.1.10) | Kim: Die meisten HTML-Dateien liegen in Ordnern „Nur Namen“. Bei den übrigen bringt der Text mehr als eine Titelseite, die nur ein Blickfang wäre. Blättern bräuchte mehr als ein Bild |
 | `textebene.log` | entfällt (v0.1.10) | doppelt: Register, PDF und Versionsverlauf der Cloud zeigen dasselbe (Kim) |
 | `regeln.toml` | bleibt unverschlüsselt (v0.1.10) | nur Ordnernamen, die ohnehin lesbar sind. Ginge sonst mit dem Schlüssel verloren (Kim) |
-| Versionsplan | v0.1.x bis zum ersten fertigen Stand (eigener Betrieb als App, GitHub, Webseite), spätere Erweiterungen in v0.2.x (v0.1.7) | Kim |
+| Versionsplan | v0.1.x bis zum ersten fertigen Stand, das erste Paket heißt v0.2.0 (Meilenstein). Spätere Erweiterungen ab v0.2.1 (v0.1.7, v0.2.0) | Kim |
 
 ## 17. Verworfene Alternativen
 
@@ -824,6 +824,6 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 - `lizenzen_erzeugen.sh` (v0.1.9): erzeugt `lizenzen/drittanbieter.html` mit cargo-about und `scripts/lizenzen.mjs`. Nach jeder Änderung an `Cargo.lock` oder `package-lock.json` und nach neuem PDFium oder Tesseract auszuführen
 - `scripts/pruefen.mjs` und `scripts/auswertung.mjs` (v0.1.1): `npm test` und `npm run pruefen` mit Zusammenfassung, Abdeckung gesamt und je Paket. Seit v0.1.2 mit Grenze (Ausnahmen in `scripts/abdeckung-ausnahmen.json`) und dem Bericht je Funktion `abdeckung.json`. Seit v0.1.7 mit eigenen Zeilen für die Tests der Hülle (ohne Messung) und der Oberfläche (Vitest, mit Abdeckung unter derselben Grenze). Ausgaben in `target/pruefen/`
 - `testpdf_erzeugen.py` (v0.1.2): erzeugt die Test-PDF unter `crates/registerwerk-core/tests/daten/`
-- `onlineonly` (fremd, MIT, über Homebrew): stellt Dateien der klassischen Dropbox auf "nur online". Registerwerk ruft es im Delta-Lauf auf, wenn es installiert ist
+- `onlineonly_holen.sh` (v0.2.0): baut das Werkzeug `onlineonly` (fremd, MIT) in fester Version aus dem Quelltext nach `bibliotheken/onlineonly/`. Es stellt Dateien der klassischen Dropbox auf "nur online", Registerwerk ruft es im Delta-Lauf auf. Im Paket liegt es als Sidecar neben dem Programm
 
 Die Skripte liegen im Repo unter `tools/`. Die Ausgaben der beiden Analyse-Skripte enthalten Dokumentinhalte und Dateinamen und gehören nicht ins Repo.

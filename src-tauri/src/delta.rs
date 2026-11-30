@@ -143,6 +143,7 @@ pub(crate) async fn verarbeiten(
     let ordner = register_ordner(&app, &konfig)?;
     let pdfium = pdfium_noetig(&app)?;
     let tessdata = tessdata_noetig(&app)?;
+    let onlineonly = crate::konfig::onlineonly();
     let letzte = app.state::<DeltaStand>().0.lock().ok().and_then(|s| s.clone());
     vorgang(&app, move |belegung| {
         let regeln = regeln_laden(&konfig, &ordner)?;
@@ -158,6 +159,7 @@ pub(crate) async fn verarbeiten(
             &mut register,
             &pdfium,
             &tessdata,
+            onlineonly.as_deref().map_err(String::as_str),
             &ausgeschlossen,
             ohne_online,
             entfernen,
