@@ -154,6 +154,10 @@ impl Konfiguration {
     /// Schreibt die Konfiguration. Erst als neue Datei, dann in einem Schritt
     /// an die Stelle der alten.
     pub fn speichern(&self, pfad: &Path) -> Ergebnis<()> {
+        // Nur was sich wieder laden lässt, etwa kein relativer Pfad aus einem
+        // Befehl der Oberfläche (v0.1.10, Findings S3-46a6ed1d, S3-c4bc3ace,
+        // A5-9b7ace94). Sonst bleibt die Datei unverändert.
+        self.clone().pruefen()?;
         let neu = pfad.with_extension("toml.neu");
         std::fs::write(&neu, self.als_text())?;
         std::fs::rename(&neu, pfad)?;
@@ -297,6 +301,30 @@ mod tests {
         assert!(Konfiguration::aus_text("cloud_ordner = \"/c\"\nverzeichnisse = [\"../x\"]").is_err());
         assert!(Konfiguration::aus_text("tippfehler = 1").is_err());
         assert!(Konfiguration::aus_text("").unwrap().aeste.is_empty());
+    }
+
+    /// Was sich nicht wieder laden ließe, wird nicht geschrieben, die Datei
+    /// bleibt unverändert (v0.1.10, Findings S3-46a6ed1d, S3-c4bc3ace).
+    #[test]
+    fn schreibt_nichts_ungueltiges() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pfad = tmp.path().join(DATEINAME);
+        let gut = Konfiguration::mit_ast("Dropbox", Path::new("/c/Dropbox"));
+        gut.speichern(&pfad).unwrap();
+        let vorher = std::fs::read(&pfad).unwrap();
+
+        let mut relativer_ast = gut.clone();
+        relativer_ast.aeste.insert("Dokumente".into(), PathBuf::from("Dokumente"));
+        let mut relatives_register = gut.clone();
+        relatives_register.register_ordner = Some(PathBuf::from("Apps/Registerwerk"));
+        let mut falscher_name = gut.clone();
+        falscher_name.aeste.insert("a/b".into(), PathBuf::from("/x"));
+        for k in [relativer_ast, relatives_register, falscher_name] {
+            assert!(k.speichern(&pfad).is_err(), "{k:?}");
+            assert_eq!(std::fs::read(&pfad).unwrap(), vorher);
+            assert!(!pfad.with_extension("toml.neu").exists());
+        }
+        assert_eq!(Konfiguration::laden(&pfad).unwrap(), gut);
     }
 
     /// Laden, Suchen und der frühere Cloud-Ordner als Ast (v0.1.2).

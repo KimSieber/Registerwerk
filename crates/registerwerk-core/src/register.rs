@@ -312,51 +312,29 @@ const WARTEN_MS: u64 = 15_000;
 /// Tabellen, die ein Abgleich ändert. Die Probe arbeitet auf Kopien davon.
 const SCHATTEN: [&str; 4] = ["lauf", "geraet", "datei", "ordner_gesehen"];
 
-/// Enthält `sql` ein Semikolon außerhalb von Zeichenketten, Bezeichnern in
-/// Anführungszeichen und Kommentaren, also mehr als eine Anweisung (v0.1.4)?
-/// Ein Semikolon am Ende mit nur Leerraum danach zählt nicht.
-fn mehrere_anweisungen(sql: &str) -> bool {
-    let z: Vec<char> = sql.chars().collect();
-    let mut i = 0;
-    while i < z.len() {
-        match z[i] {
-            // Zeichenkette oder Bezeichner, verdoppeltes Zeichen ist ein Escape
-            q @ ('\'' | '"' | '`') => {
-                i += 1;
-                while i < z.len() {
-                    if z[i] == q {
-                        if z.get(i + 1) == Some(&q) {
-                            i += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    i += 1;
-                }
-            }
-            '[' => {
-                while i < z.len() && z[i] != ']' {
-                    i += 1;
-                }
-            }
-            '-' if z.get(i + 1) == Some(&'-') => {
-                while i < z.len() && z[i] != '\n' {
-                    i += 1;
-                }
-            }
-            '/' if z.get(i + 1) == Some(&'*') => {
-                i += 2;
-                while i < z.len() && !(z[i] == '*' && z.get(i + 1) == Some(&'/')) {
-                    i += 1;
-                }
-                i += 1;
-            }
-            ';' => return z[i + 1..].iter().any(|c| !c.is_whitespace()),
-            _ => {}
-        }
-        i += 1;
+/// Legt die Hilfstabelle `temp.t` mit der Definition `sql` aus der Datei an
+/// und füllt sie mit dem Inhalt von `main.t`.
+///
+/// `sql` muss mit `CREATE TABLE` beginnen und genau eine Anweisung ohne
+/// Parameter sein. Ob es eine ist, entscheidet SQLite selbst beim Übersetzen
+/// (`Connection::execute` lehnt weitere Anweisungen ab). Bis v0.1.9 lief der
+/// Text in einem Stapel mit `execute_batch`, davor stand eine eigene Prüfung
+/// auf Semikolons, die Parameter wie `$a(…)` nicht kannte (Finding
+/// S2-04cc122f, v0.1.10).
+fn temp_tabelle(db: &Connection, t: &str, sql: &str) -> Ergebnis<()> {
+    let ungueltig = || crate::Fehler::Konfiguration(format!("Die Definition der Tabelle {t} im Register ist ungültig."));
+    if !sql.starts_with("CREATE TABLE") {
+        return Err(ungueltig());
     }
-    false
+    let sql = sql.replacen("CREATE TABLE", "CREATE TEMP TABLE", 1);
+    db.execute(&format!("DROP TABLE IF EXISTS temp.{t}"), [])?;
+    match db.execute(&sql, []) {
+        Ok(_) => {}
+        Err(rusqlite::Error::MultipleStatement | rusqlite::Error::InvalidParameterCount(..)) => return Err(ungueltig()),
+        Err(e) => return Err(e.into()),
+    }
+    db.execute(&format!("INSERT INTO temp.{t} SELECT * FROM main.{t}"), [])?;
+    Ok(())
 }
 
 impl Register {
@@ -406,7 +384,7 @@ impl Register {
     pub fn oeffnen_lesend(ordner: &Path) -> Ergebnis<Self> {
         let pfad = ordner.join(DATEINAME);
         if !pfad.is_file() {
-            return Err(crate::Fehler::Konfiguration("Noch kein Register vorhanden.".into()));
+            return Err(crate::Fehler::KeinRegister);
         }
         let lesend = || -> Ergebnis<Connection> {
             let db = Connection::open_with_flags(
@@ -901,8 +879,9 @@ impl Register {
     /// Arbeitsspeicher, mit derselben Definition (v0.0.9).
     ///
     /// Die Definition stammt aus der Datei. Sie wird nur ausgeführt, wenn sie
-    /// genau eine Anweisung `CREATE TABLE` ist (v0.1.4): Angehängtes SQL in
-    /// einer ausgetauschten Datei bricht die Probe ab, statt zu laufen.
+    /// genau eine Anweisung `CREATE TABLE` ist (v0.1.4, seit v0.1.10 von
+    /// SQLite selbst geprüft, [`temp_tabelle`]): Angehängtes SQL in einer
+    /// ausgetauschten Datei bricht die Probe ab, statt zu laufen.
     fn schatten_anlegen(&self) -> Ergebnis<()> {
         for t in SCHATTEN {
             let sql: String = self.db.query_row(
@@ -910,15 +889,7 @@ impl Register {
                 [t],
                 |z| z.get(0),
             )?;
-            if !sql.starts_with("CREATE TABLE") || mehrere_anweisungen(&sql) {
-                return Err(crate::Fehler::Konfiguration(format!(
-                    "Die Definition der Tabelle {t} im Register ist ungültig."
-                )));
-            }
-            let sql = sql.replacen("CREATE TABLE", "CREATE TEMP TABLE", 1);
-            self.db.execute_batch(&format!(
-                "DROP TABLE IF EXISTS temp.{t}; {sql}; INSERT INTO temp.{t} SELECT * FROM main.{t};"
-            ))?;
+            temp_tabelle(&self.db, t, &sql)?;
         }
         Ok(())
     }
@@ -1782,19 +1753,39 @@ mod tests {
         v
     }
 
+    /// Nur genau eine Anweisung `CREATE TABLE` ohne Parameter läuft
+    /// (v0.1.10, Finding S2-04cc122f). Die Fälle prüft SQLite selbst, auch
+    /// Parameter wie `$a(…)`, an denen die eigene Prüfung bis v0.1.9 scheiterte.
     #[test]
-    fn erkennt_mehrere_anweisungen() {
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x TEXT)"));
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x TEXT);  \n"));
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x TEXT DEFAULT 'a;b', \"y;\" INT, [z;] INT, `w;` INT)"));
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x TEXT DEFAULT 'it''s; ok')"));
-        assert!(!mehrere_anweisungen("CREATE TABLE t (\n -- Kommentar; mit Semikolon\n x TEXT /* auch; hier */)"));
-        assert!(mehrere_anweisungen("CREATE TABLE t (x TEXT); CREATE TABLE boese(x)"));
-        assert!(mehrere_anweisungen("CREATE TABLE t (x TEXT DEFAULT 'a'); ATTACH 'x.db' AS y"));
-        assert!(mehrere_anweisungen("CREATE TABLE t (x TEXT) -- Kommentar\n; DROP TABLE t"));
-        // Unvollständige Konstrukte am Ende laufen nicht über das Ende hinaus
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x TEXT DEFAULT 'offen"));
-        assert!(!mehrere_anweisungen("CREATE TABLE t (x) /* offen"));
+    fn temp_tabelle_nur_eine_anweisung() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE t (x TEXT DEFAULT 'a;b', \"y;\" INT); INSERT INTO t (x) VALUES ('eins')").unwrap();
+        let angriffe = [
+            "CREATE TABLE t (x TEXT); CREATE TABLE boese(x)",
+            "CREATE TABLE t (x TEXT DEFAULT 'a'); ATTACH ':memory:' AS boese",
+            "CREATE TABLE t (x TEXT) -- Kommentar\n; CREATE TABLE boese(x)",
+            "CREATE TABLE t AS SELECT $a(') x; ATTACH ':memory:' AS boese; --')",
+            "CREATE TABLE t AS SELECT ?1 AS x",
+            "DROP TABLE t",
+        ];
+        for sql in angriffe {
+            assert!(matches!(temp_tabelle(&db, "t", sql), Err(crate::Fehler::Konfiguration(m)) if m.contains("Tabelle t")), "{sql}");
+            let boese: i64 = db
+                .query_row("SELECT count(*) FROM sqlite_temp_master WHERE name = 'boese'", [], |z| z.get(0))
+                .unwrap();
+            let angehaengt: i64 = db.query_row("SELECT count(*) FROM pragma_database_list WHERE name = 'boese'", [], |z| z.get(0)).unwrap();
+            assert_eq!((boese, angehaengt), (0, 0), "{sql}");
+        }
+        // Ein Fehler von SQLite selbst bleibt ein Fehler der Datenbank
+        assert!(matches!(temp_tabelle(&db, "t", "CREATE TABLE t (x"), Err(crate::Fehler::Datenbank(_))));
+        // Die echte Definition mit Semikolons in Zeichenketten und Namen
+        let sql: String = db.query_row("SELECT sql FROM sqlite_schema WHERE name = 't'", [], |z| z.get(0)).unwrap();
+        temp_tabelle(&db, "t", &sql).unwrap();
+        let x: String = db.query_row("SELECT x FROM temp.t", [], |z| z.get(0)).unwrap();
+        assert_eq!(x, "eins");
+        // Ein zweites Mal ersetzt die Hilfstabelle
+        temp_tabelle(&db, "t", &sql).unwrap();
+        assert_eq!(db.query_row("SELECT count(*) FROM temp.t", [], |z| z.get::<_, i64>(0)).unwrap(), 1);
     }
 
     /// Eine ausgetauschte Datei mit angehängtem SQL in der gespeicherten
@@ -1889,7 +1880,8 @@ mod tests {
     fn legt_ein_leeres_register_an_und_laesst_ein_vorhandenes_unberuehrt() {
         let tmp = tempfile::tempdir().unwrap();
         // Vorher gelingt das Öffnen zum Lesen nicht, wie bei der Prüfung
-        assert!(Register::oeffnen_lesend(tmp.path()).is_err());
+        // Ohne Datei der eigene Fehler mit Code, wie in der Hülle (v0.1.10, Finding A6-d2414216)
+        assert!(matches!(Register::oeffnen_lesend(tmp.path()), Err(crate::Fehler::KeinRegister)));
         assert!(Register::anlegen(tmp.path()).unwrap());
         let mut r = Register::oeffnen_lesend(tmp.path()).unwrap();
         assert_eq!(r.stand().unwrap().dateien, 0);

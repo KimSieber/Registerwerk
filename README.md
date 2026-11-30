@@ -146,7 +146,8 @@ in der Entwicklungsdokumentation unter `docs/`:
 [v0.1.6](docs/v0.1.6%20Entwicklungsdokumentation.md),
 [v0.1.7](docs/v0.1.7%20Entwicklungsdokumentation.md),
 [v0.1.8](docs/v0.1.8%20Entwicklungsdokumentation.md),
-[v0.1.9](docs/v0.1.9%20Entwicklungsdokumentation.md).
+[v0.1.9](docs/v0.1.9%20Entwicklungsdokumentation.md),
+[v0.1.10](docs/v0.1.10%20Entwicklungsdokumentation.md).
 
 ## Aufbau des Repos
 

@@ -1,6 +1,6 @@
 # Registerwerk: Konzept
 
-Stand: 29.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.10). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
+Stand: 30.11.2026 (ergänzt um die Festlegungen aus v0.0.1 bis v0.1.10). Dieses Dokument hält alle Entscheidungen der Konzeptphase fest und ist die Grundlage für die Umsetzung. Konkrete Pfade, Ordnernamen und Zugangsdaten stehen nicht hier, sondern in `docs/intern/` (nicht versioniert).
 
 Punkte, die noch nicht ausdrücklich entschieden sind, tragen den Vermerk **Annahme**. Sie gelten, bis sie in der Umsetzung bestätigt oder geändert werden.
 
@@ -389,7 +389,8 @@ Umgesetzt in v0.1.0. Das Register ist verschlüsselt, zusätzlich zur Verschlüs
 - **Gemischter Zustand:** Ob eine Datei verschlüsselt ist, zeigt ihr Kopf. Neue Dateien entstehen verschlüsselt, sobald ein Schlüssel hinterlegt ist.
 - **Sperre bei unverschlüsselten Dateien** (seit v0.1.4): Ist auf dem Gerät ein Schlüssel für den Register-Ordner hinterlegt, öffnet Registerwerk keine unverschlüsselte Datei des Registers. Die Anwendung zeigt dann nur den Kasten „Register nicht vollständig verschlüsselt“ mit der Liste der Dateien und der Umstellung. Grund: Eine zurückgespielte ältere Fassung, eine Konfliktkopie oder eine ausgetauschte Datei würde sonst still unverschlüsselt weiterbeschrieben, und ihr Inhalt stammte nicht sicher von Registerwerk (Code-Review v0.1.4, Kim). Eine angehaltene Umstellung sperrt damit ebenfalls, bis sie fertig ist. Ohne Schlüssel gilt die Sperre nicht.
 - **Ein verlorener Schlüssel** kostet keine Daten. Das Register wird aus den Dateien neu aufgebaut, was bei diesem Bestand viele Stunden dauert.
-- Unverschlüsselt bleibt `regeln.toml` (Kim, v0.1.10). Sie enthält nur Ordnernamen, die in der Ordnerstruktur der Cloud ohnehin lesbar sind. Verschlüsselt ginge mit einem verlorenen Schlüssel die einzige eigene Information des Programms verloren (Grundsatz 2).
+- Unverschlüsselt bleibt `regeln.toml` (Kim, v0.1.10). Sie enthält nur Ordnernamen, die in der Ordnerstruktur der Cloud ohnehin lesbar sind. Verschlüsselt ginge mit einem verlorenen Schlüssel die einzige eigene Information des Programms verloren (Grundsatz 2). Eine Prüfsumme gegen Änderungen ist nicht nötig: Jede Folge einer geänderten Datei zeigt der Delta-Lauf vor dem Verarbeiten an (akzeptiertes Risiko A5-7739f783).
+- **Ohne Schlüssel** bleibt ein neues Register unverschlüsselt. Das ist gewollt, die Verschlüsselung ist die Wahl des Anwenders (Kim, v0.1.10).
 
 Die Verschlüsselung schützt das Register. Die Originale im Cloud-Ordner schützt sie nicht.
 
@@ -609,6 +610,7 @@ Die Reihenfolge ist ein Vorschlag. **Annahme**. Stufe 5 wurde vorgezogen (v0.0.4
 | v0.1.7 | `main.rs` in Module geteilt, Logik der Befehle im Kernmodul `anwendung/` mit Tests, Fehler als Codes in Lesern und Oberfläche, TypeScript-Vertrag aus Rust (tauri-specta), erste Tests der Oberfläche mit Vitest. Fehler: OCR hing nach Absturz des letzten Erkenner-Fadens | Qualität, Abschluss des Plans aus dem Code-Review |
 | v0.1.8 | Dateibaum auf 8 Fäden (4 statt 18 s), „Verarbeiten“ mit dem Durchlauf der Prüfung statt neuem Einlesen, Dauer der Prüfung nach Dateibaum und Register. Suche nach genauem Ausdruck in Anführungszeichen, „Suchen in“ mit nur Dateiname und genauem Dateinamen. Datenbank-Symbol scrollbar | Tempo, Suche |
 | v0.1.9 | MIT-Lizenz, Dialog „Über Registerwerk“ (auch im Programm-Menü von macOS), Lizenzhinweise der Fremdbibliotheken im Paket, Werkzeug zum Erzeugen | Vorbereitung erstes Paket |
+| v0.1.10 | `textebene.log` entfällt, Abdeckung von `registerwerk-ocr` auf 100 % der Funktionen, Vorschau für HTML gemessen und verworfen. Zweites Code-Review (CodeReview V2.1, Q 86,3, alle Gates bestanden) mit Prüfbericht. Behoben: Schemaprüfung durch SQLite selbst, keine relativen Pfade in der Konfiguration | Qualität, Sicherheit |
 
 Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 
@@ -621,19 +623,18 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Programmpaket signieren und als App oder DMG auf GitHub bereitstellen. PDFium und Sprachdaten liegen seit v0.1.6 im Paket | mit dem ersten Paket |
 | Anzeige von AVIF unter Windows und Linux. macOS ist geprüft | Stufe 2 |
 | Bau von libaom unter Windows | vor dem ersten Windows-Paket |
-| `onlineonly` als Beigabe ins Programmpaket legen, mit Lizenztext | mit dem ersten Paket |
+| `onlineonly` als Beigabe ins Programmpaket legen, mit Lizenztext und fester Version | mit dem ersten Paket |
+| Werkzeugkette festlegen: Version von Rust und Node (Review D4) | mit dem ersten Paket |
 | Ohne „zuletzt gesehen“ je Datei: Unterscheidung „anderes Gerät“ gegenüber „gelöscht“ auf dem Mac mini prüfen | mit dem zweiten Gerät |
 | Laden bei Anbietern über den File Provider (Google Drive, OneDrive): löst Lesen den Download aus? | vor der Aufnahme solcher Äste |
-| Hinweis „nur klassische Dropbox vollständig unterstützt“ auf der Webseite | mit der Webseite |
+| Link zum Download auf der Webseite (der Hinweis „nur klassische Dropbox vollständig unterstützt“ steht dort seit November 2026) | mit dem ersten Paket |
 | Schlüsselbund unter Windows und Linux, SQLCipher unter Windows bauen | vor dem ersten Windows-Paket |
 | `pdf_pruefen` (`--suche`, `--aufteilen`) für ein verschlüsseltes Register | bei Bedarf |
-| Prüfungen des Code-Reviews verifizieren, neuer Prüfbericht mit Einschätzung der Güte | Ende von v0.1.x |
 | Tests ganzer Komponenten der Oberfläche mit simuliertem Browser | v0.2.x |
 | Sperre mit Stand-Zähler für den Gerätewechsel | Stufe 4 |
 | Text aus Numbers. Mehrseitige TIFF. Excel-Mappen mit dem Standardkennwort von Excel (Kim speichert sie bisher als .xlsx neu) | später |
 | Antwortzeiten der Suche im ganzen Archiv | Stufe 6 |
 | Änderungsprotokoll von macOS (FSEvents) für die Prüfung, mit vollem Lauf als Rückfall. Nach v0.1.8 nicht nötig | v0.2.x, bei Bedarf |
-| Abdeckung der Funktionen in `registerwerk-ocr` (91,3 %) anheben | demnächst |
 | Vergrößern über 100 %: Original bei Bedarf hoch aufgelöst rendern | später |
 | Verhalten eines europäischen Cloud-Anbieters bei der Replikation des Registers | vor einem Anbieterwechsel |
 | Lösung für mobile Geräte | gesondert |
@@ -731,6 +732,11 @@ Einzelheiten je Version stehen in der Entwicklungsdokumentation unter `docs/`.
 | Excel 5 und 95 | eigener Leser vor calamine (v0.1.2) | calamine lieferte manche Mappe ohne Fehler, aber ohne Blätter |
 | Unverschlüsselte Datei bei hinterlegtem Schlüssel | Register gesperrt, Umstellung als Ausweg, kein eigener Merker (v0.1.4) | kein stilles Weiterschreiben ohne Verschlüsselung nach Rückspielen oder Austausch einer Datei (Kim) |
 | Bericht des Code-Reviews | unter `docs/intern/reviews/`, nicht im Repo (v0.1.4) | beschreibt Schwachstellen im Einzelnen, das Repo ist öffentlich (Kim) |
+| Einstellungen des Code-Reviews | `review-profile.md` im Repo: deutsche Namen, Dateiköpfe mit Datei und Thema, akzeptierte Risiken (v0.1.10) | die Projektentscheidungen von v0.1.4 gelten im Review, statt als Mängel zu zählen |
+| Verschlüsselung neuer Register | freiwillig, die Umstellung bietet das Datenbank-Symbol ausdrücklich an. Akzeptiertes Risiko im Review (S7-818963ad, v0.1.10) | die Wahl liegt beim Anwender (Kim) |
+| Weitere Findings des Reviews | nicht jedem Review hinterher: echte Fehler sofort, das Übrige nach Plan oder später (v0.1.10) | Kim |
+| Gespeicherte Definition einer Tabelle | läuft als einzelne Anweisung, ob es eine ist, entscheidet SQLite (v0.1.10) | die eigene Prüfung auf Semikolons kannte Parameter wie `$a(…)` nicht (S2-04cc122f) |
+| Konfiguration speichern | nur, was sich wieder laden lässt, geprüft beim Schreiben (v0.1.10) | ein relativer Pfad aus der Oberfläche machte die Konfiguration unladbar (S3-46a6ed1d, S3-c4bc3ace) |
 | Namen und Dateiköpfe | bleiben deutsch, Dateiköpfe ohne Autor und Datum (v0.1.4) | Projektentscheidung. Das Review-Verfahren wird angepasst, nicht der Code (Kim) |
 | Tesseract-Update | Bereits erkannte Seiten bleiben, `OCR_VERFAHREN` bleibt 3, nur neue Seiten laufen mit der neuen Version (v0.1.5) | Kim: Was erkannt ist, bleibt so. Im Vergleich erkannten 5.5.2 und 5.5.5 gleich gut |
 | Native Bibliotheken | `bibliotheken/` von der Dropbox ausgenommen, jedes Gerät lädt sie selbst mit geprüfter Prüfsumme (v0.1.5) | nichts, was als Code geladen wird, soll über die Cloud von einem anderen Gerät kommen |

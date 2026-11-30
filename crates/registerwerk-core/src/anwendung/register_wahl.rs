@@ -20,6 +20,11 @@ pub fn register_waehlen(
     bestaetigt: bool,
     schluessel_dauerhaft: bool,
 ) -> Ergebnis<(RegisterInfo, bool)> {
+    // Vor allem anderen: Ein relativer Ordner ließe sich nicht speichern,
+    // ein neues Register entstünde trotzdem (v0.1.10, Finding S3-c4bc3ace)
+    if !ordner.is_absolute() {
+        return Err(Fehler::Konfiguration("Der Ordner des Registers muss ein absoluter Pfad sein".into()));
+    }
     if !ordner.is_dir() {
         return Err(Fehler::OrdnerFehlt(ordner.to_path_buf()));
     }
@@ -74,6 +79,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let fehlt = tmp.path().join("fehlt");
         assert!(matches!(register_waehlen(&umgebung(tmp.path()), &fehlt, true, true), Err(Fehler::OrdnerFehlt(_))));
+    }
+
+    /// Ein relativer Ordner wird abgelehnt, bevor etwas entsteht (v0.1.10,
+    /// Finding S3-c4bc3ace). Bis dahin entstand dort eine register.db, und
+    /// die Konfiguration ließ sich danach nicht mehr laden.
+    #[test]
+    fn relativer_ordner_ist_fehler() {
+        let tmp = tempfile::tempdir().unwrap();
+        let u = umgebung(tmp.path());
+        let e = register_waehlen(&u, Path::new("relativ/register"), true, false).unwrap_err();
+        assert!(matches!(e, Fehler::Konfiguration(m) if m.contains("absoluter Pfad")));
+        assert!(!Path::new("relativ").exists());
+        assert!(!tmp.path().join("konfig").exists());
     }
 
     #[test]
